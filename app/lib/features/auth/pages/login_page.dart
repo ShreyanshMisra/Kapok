@@ -40,13 +40,12 @@ class _LoginPageState extends State<LoginPage> {
             if (state is AuthError) {
               ScaffoldMessenger.of(context).showSnackBar(
                 SnackBar(
-                  content: Text(state.message),
+                  content: Text(
+                    AppLocalizations.of(context).errorMessage(state.code),
+                  ),
                   duration: const Duration(seconds: 4),
                 ),
               );
-            } else if (state is AuthAuthenticated) {
-              // Navigation is handled by the app-level BlocListener in kapok_app.dart
-              // Don't navigate here to avoid conflicts
             }
           },
           child: SingleChildScrollView(
@@ -57,7 +56,7 @@ class _LoginPageState extends State<LoginPage> {
                 crossAxisAlignment: CrossAxisAlignment.stretch,
                 children: [
                   const SizedBox(height: 60),
-                  
+
                   // Logo with tagline
                   Center(
                     child: Image.asset(
@@ -75,7 +74,7 @@ class _LoginPageState extends State<LoginPage> {
                     ),
                   ),
                   const SizedBox(height: 48),
-                  
+
                   // Email field
                   ValidatedTextField(
                     controller: _emailController,
@@ -83,7 +82,10 @@ class _LoginPageState extends State<LoginPage> {
                     prefixIcon: Icons.email_outlined,
                     keyboardType: TextInputType.emailAddress,
                     textInputAction: TextInputAction.next,
-                    validator: (v) => Validators.validateEmail(v, l10n: AppLocalizations.of(context)),
+                    validator: (v) => Validators.validateEmail(
+                      v,
+                      l10n: AppLocalizations.of(context),
+                    ),
                   ),
                   const SizedBox(height: 16),
 
@@ -94,10 +96,13 @@ class _LoginPageState extends State<LoginPage> {
                     prefixIcon: Icons.lock_outlined,
                     obscureText: true,
                     textInputAction: TextInputAction.done,
-                    validator: (v) => Validators.validatePassword(v, l10n: AppLocalizations.of(context)),
+                    validator: (v) => Validators.validatePassword(
+                      v,
+                      l10n: AppLocalizations.of(context),
+                    ),
                   ),
                   const SizedBox(height: 8),
-                  
+
                   // Forgot password link
                   Align(
                     alignment: Alignment.centerRight,
@@ -116,14 +121,12 @@ class _LoginPageState extends State<LoginPage> {
                     ),
                   ),
                   const SizedBox(height: 24),
-                  
+
                   // Login button
                   BlocBuilder<AuthBloc, AuthState>(
                     builder: (context, state) {
                       return ElevatedButton(
-                        onPressed: state is AuthLoading
-                            ? null
-                            : _handleLogin,
+                        onPressed: state is AuthLoading ? null : _handleLogin,
                         style: ElevatedButton.styleFrom(
                           backgroundColor: theme.colorScheme.primary,
                           foregroundColor: theme.colorScheme.onPrimary,
@@ -138,7 +141,9 @@ class _LoginPageState extends State<LoginPage> {
                                 width: 20,
                                 child: CircularProgressIndicator(
                                   strokeWidth: 2,
-                                  valueColor: AlwaysStoppedAnimation<Color>(Colors.white),
+                                  valueColor: AlwaysStoppedAnimation<Color>(
+                                    Colors.white,
+                                  ),
                                 ),
                               )
                             : Text(
@@ -152,7 +157,7 @@ class _LoginPageState extends State<LoginPage> {
                     },
                   ),
                   const SizedBox(height: 24),
-                  
+
                   // Sign up link
                   Row(
                     mainAxisAlignment: MainAxisAlignment.center,

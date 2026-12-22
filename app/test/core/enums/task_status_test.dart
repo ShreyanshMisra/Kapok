@@ -16,9 +16,12 @@ void main() {
 
     test('inProgress serializes as camelCase, not snake_case', () {
       expect(TaskStatus.inProgress.value, 'inProgress');
-      expect(TaskStatus.fromString('in_progress'), TaskStatus.pending,
-          reason:
-              'guards against unintentionally accepting snake_case from the wire');
+      expect(
+        TaskStatus.fromString('in_progress'),
+        TaskStatus.pending,
+        reason:
+            'guards against unintentionally accepting snake_case from the wire',
+      );
     });
   });
 }

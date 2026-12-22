@@ -1,6 +1,6 @@
 # User Manual
 
-_Applies to Kapok 1.0.0 on iPhone (iOS 15+) and Android. Last updated 2026-10-24._
+_Applies to Kapok 1.0.0 on iPhone (iOS 15+) and Android. Last updated 2026-12-22._
 
 ## Getting Started
 
@@ -157,8 +157,8 @@ Don't enter any person's name in the task text.
 
 ### Using the Map Offline
 
-The app automatically saves map tiles for your area. When you don't have internet:
-- The map still works within ~3 miles of your last location
+The app saves the map for your area while you're online. When you don't have internet:
+- The map still works within about 3 miles of where it was last saved. To prepare another area, search for it while you're online
 - Tasks you've already loaded are still visible
 - New changes sync when you're back online
 
@@ -199,8 +199,8 @@ Go to **Profile** → **Settings** to:
 
 - **Language**: Switch between English and Spanish (remembered between launches)
 - **Theme**: Choose Light, Dark, or Default (follows device setting)
-- **Location Services**: Enable/disable location access
-- **Clear Cache**: Remove locally cached data (your language and theme are kept)
+- **Location Services**: Turn Kapok's use of your location on or off. If your phone blocks location for Kapok, allow it in the phone's settings first
+- **Clear Cache**: Remove locally cached data (your language, theme and unsent changes are kept)
 - **About**: App version, Privacy Policy, and Terms of Service
 
 ### Signing Out
@@ -227,9 +227,11 @@ Kapok is designed to work without internet:
 - **Tasks and teams** are saved on your device
 - **Changes you make** are saved locally
 - **When you reconnect**, everything syncs automatically
+- **If a change can't be saved**, a banner tells you. Tap it to try again or discard the change
 
 **Note**: Some actions require internet:
-- Joining a new team
+- Joining or leaving a team, and managing its members
+- Deleting a team or your account
 - Creating an account
 - Password reset
 

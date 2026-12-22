@@ -1,7 +1,11 @@
 import 'package:cloud_firestore/cloud_firestore.dart';
+import 'package:flutter/foundation.dart' show listEquals;
 import 'package:json_annotation/json_annotation.dart';
 
 part 'team_model.g.dart';
+
+/// Marks a copyWith argument that wasn't passed, as opposed to passed as null.
+const Object _unset = Object();
 
 @JsonSerializable(explicitToJson: true)
 class TeamModel {
@@ -108,6 +112,8 @@ class TeamModel {
     };
   }
 
+  /// Omitted fields keep their value; nullable fields can be cleared by
+  /// passing null.
   TeamModel copyWith({
     String? id,
     String? teamName,
@@ -115,7 +121,7 @@ class TeamModel {
     String? teamCode,
     List<String>? memberIds,
     List<String>? taskIds,
-    String? description,
+    Object? description = _unset,
     DateTime? createdAt,
     DateTime? updatedAt,
     bool? isActive,
@@ -127,7 +133,9 @@ class TeamModel {
       teamCode: teamCode ?? this.teamCode,
       memberIds: memberIds ?? this.memberIds,
       taskIds: taskIds ?? this.taskIds,
-      description: description ?? this.description,
+      description: identical(description, _unset)
+          ? this.description
+          : description as String?,
       createdAt: createdAt ?? this.createdAt,
       updatedAt: updatedAt ?? this.updatedAt,
       isActive: isActive ?? this.isActive,
@@ -154,19 +162,23 @@ class TeamModel {
         other.teamName == teamName &&
         other.leaderId == leaderId &&
         other.teamCode == teamCode &&
-        other.taskIds.length == taskIds.length &&
+        other.description == description &&
+        listEquals(other.memberIds, memberIds) &&
+        listEquals(other.taskIds, taskIds) &&
         other.isActive == isActive;
   }
 
   @override
-  int get hashCode {
-    return id.hashCode ^
-        teamName.hashCode ^
-        leaderId.hashCode ^
-        teamCode.hashCode ^
-        taskIds.length.hashCode ^
-        isActive.hashCode;
-  }
+  int get hashCode => Object.hash(
+    id,
+    teamName,
+    leaderId,
+    teamCode,
+    description,
+    Object.hashAll(memberIds),
+    Object.hashAll(taskIds),
+    isActive,
+  );
 
   @override
   String toString() {

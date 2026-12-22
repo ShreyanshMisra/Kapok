@@ -41,17 +41,43 @@ jobs:
       - name: Resolve dependencies
         run: flutter pub get
 
+      - name: Generated strings are up to date
+        run: |
+          flutter gen-l10n
+          git diff --exit-code -- lib/core/localization/generated
+
       - name: Format check
-        # Advisory until the codebase gets a one-time `dart format` pass.
-        continue-on-error: true
-        run: dart format --set-exit-if-changed --output=none lib/ test/
+        run: dart format --set-exit-if-changed --output=none lib test integration_test tool
 
       - name: Analyze
-        # `--fatal-infos` is too noisy given the existing withOpacity deprecations;
-        # we promote warnings + errors but tolerate infos until the codebase is
-        # migrated to .withValues().
-        # flutter analyze treats infos as fatal by default, hence --no-fatal-infos.
-        run: flutter analyze --fatal-warnings --no-fatal-infos
+        run: flutter analyze --fatal-infos
 
       - name: Unit + widget tests
         run: flutter test --reporter=expanded
+
+  firestore-rules:
+    name: Firestore rules
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+
+      - name: Set up Java for the emulator
+        uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: 21
+
+      - name: Set up Node
+        uses: actions/setup-node@v4
+        with:
+          node-version: 22
+
+      - name: Rules tests
+        # A demo- project ID keeps the emulator from ever reaching a real project.
+        run: >
+          npx --yes firebase-tools@15.37.0 emulators:exec
+          --only firestore --project demo-kapok
+          "python3 firebase/rules_test.py --emulator"

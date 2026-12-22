@@ -10,8 +10,8 @@ import 'package:kapok_app/core/error/exceptions.dart';
 import 'package:kapok_app/core/localization/app_localizations.dart';
 
 void main() {
-  final en = AppLocalizations(const Locale('en'));
-  final es = AppLocalizations(const Locale('es'));
+  final en = lookupAppLocalizations(const Locale('en'));
+  final es = lookupAppLocalizations(const Locale('es'));
 
   group('display names', () {
     test('every enum value has a translated name in both languages', () {
@@ -47,26 +47,40 @@ void main() {
 
     test('placeholders are filled', () {
       expect(es.youHaveLeftTeam('Alpha'), contains('Alpha'));
-      expect(en.memberWillBeRemovedFrom('Ana', 'Alpha'), 'Ana will be removed from Alpha.');
+      expect(
+        en.memberWillBeRemovedFrom('Ana', 'Alpha'),
+        'Ana will be removed from Alpha.',
+      );
       expect(en.tilesProgress('3', '10'), '3/10 tiles');
     });
   });
 
-  group('userMessageFor', () {
-    test('uses the message of app exceptions without the type prefix', () {
-      const e = DatabaseException(message: 'Failed to load teams. Please try again.');
-      expect(e.toString(), startsWith('DatabaseException:'));
-      expect(userMessageFor(e), 'Failed to load teams. Please try again.');
+  test('every error code has its own wording in both languages', () {
+    for (final l in [en, es]) {
+      final messages = [for (final c in AppErrorCode.values) l.errorMessage(c)];
+      expect(messages, everyElement(isNotEmpty));
+      expect(messages.toSet(), hasLength(messages.length));
+    }
+    for (final code in AppErrorCode.values) {
+      expect(es.errorMessage(code), isNot(en.errorMessage(code)));
+    }
+  });
+
+  group('errorCodeFor', () {
+    test('uses the code of app exceptions', () {
+      const e = TeamException(code: AppErrorCode.leaderOnly);
+      expect(errorCodeFor(e), AppErrorCode.leaderOnly);
     });
 
-    test('falls back for other errors instead of showing raw text', () {
-      expect(userMessageFor(Exception('[cloud_firestore/permission-denied] x')),
-          genericErrorMessage);
-      expect(userMessageFor(StateError('bad'), fallback: 'Custom'), 'Custom');
-    });
-
-    test('falls back when an app exception has an empty message', () {
-      expect(userMessageFor(const AuthException(message: '  ')), genericErrorMessage);
+    test('falls back for other errors instead of exposing raw text', () {
+      expect(errorCodeFor(StateError('bad')), AppErrorCode.unknown);
+      expect(
+        errorCodeFor(
+          const DatabaseException(message: 'raw'),
+          fallback: AppErrorCode.loadTeamsFailed,
+        ),
+        AppErrorCode.loadTeamsFailed,
+      );
     });
   });
 }

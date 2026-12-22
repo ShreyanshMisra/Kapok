@@ -1,63 +1,61 @@
 import 'dart:async';
-import 'package:flutter/foundation.dart';
-import 'package:flutter/material.dart';
+
 import 'package:firebase_core/firebase_core.dart';
 import 'package:firebase_crashlytics/firebase_crashlytics.dart';
+import 'package:flutter/foundation.dart';
+import 'package:flutter/material.dart';
 import 'package:flutter_dotenv/flutter_dotenv.dart';
-import 'package:kapok_app/injection_container.dart';
-import 'package:kapok_app/core/constants/mapbox_constants.dart';
-import 'package:kapok_app/core/services/analytics_service.dart';
-import 'package:kapok_app/core/utils/logger.dart';
+
+import 'app/kapok_app.dart';
+import 'app/startup_error_app.dart';
+import 'core/constants/mapbox_constants.dart';
+import 'core/utils/logger.dart';
 import 'firebase_options.dart';
-import 'features/splash/splash_wrapper.dart';
+import 'injection_container.dart';
 
-Future<void> main() async {
-  runZonedGuarded<Future<void>>(() async {
+void main() {
+  runZonedGuarded(() async {
     WidgetsFlutterBinding.ensureInitialized();
+    await _start();
+  }, _reportUncaughtError);
+}
 
-    try {
-      await dotenv.load(fileName: '.env');
-      Logger.startup('Environment variables loaded');
+Future<void> _start() async {
+  try {
+    await dotenv.load(fileName: '.env');
+    MapboxConstants.validateConfiguration();
 
-      MapboxConstants.validateConfiguration();
-      Logger.startup('Environment configuration validated');
-    } catch (e, stack) {
-      Logger.error(
-        'Configuration error. Ensure .env exists (copy from .env.example) and contains a Mapbox token.',
-        error: e,
-        stackTrace: stack,
+    if (Firebase.apps.isEmpty) {
+      await Firebase.initializeApp(
+        options: DefaultFirebaseOptions.currentPlatform,
       );
-      rethrow;
     }
+    _setUpCrashReporting();
 
-    await Firebase.initializeApp(options: DefaultFirebaseOptions.currentPlatform);
-
-    // Crashlytics has no web implementation; calling it there throws an
-    // assertion on every reported error, so keep Flutter's default handlers.
-    if (!kIsWeb) {
-      FlutterError.onError = (errorDetails) {
-        FirebaseCrashlytics.instance.recordFlutterFatalError(errorDetails);
-      };
-
-      PlatformDispatcher.instance.onError = (error, stack) {
-        FirebaseCrashlytics.instance.recordError(error, stack, fatal: true);
-        return true;
-      };
-    }
-
-    await initializeDependencies();
+    // A retry after a failed start registers everything again.
+    await sl.reset();
+    initializeDependencies();
     await initializeCoreServices();
+    runApp(const KapokApp());
+  } catch (error, stack) {
+    _reportUncaughtError(error, stack);
+    runApp(StartupErrorApp(onRetry: _start));
+  }
+}
 
-    await AnalyticsService.instance.initialize();
-
-    Logger.startup('Firebase, Crashlytics, and Analytics initialized');
-
-    runApp(const SplashWrapper());
-  }, (error, stack) {
-    if (kIsWeb) {
-      Logger.error('Uncaught error', error: error, stackTrace: stack);
-      return;
-    }
+void _setUpCrashReporting() {
+  // Crashlytics has no web implementation, so keep Flutter's handlers there.
+  if (kIsWeb) return;
+  FlutterError.onError = FirebaseCrashlytics.instance.recordFlutterFatalError;
+  PlatformDispatcher.instance.onError = (error, stack) {
     FirebaseCrashlytics.instance.recordError(error, stack, fatal: true);
-  });
+    return true;
+  };
+}
+
+void _reportUncaughtError(Object error, StackTrace stack) {
+  Logger.error('Uncaught error', error: error, stackTrace: stack);
+  // Startup can fail before Firebase is ready.
+  if (kIsWeb || Firebase.apps.isEmpty) return;
+  FirebaseCrashlytics.instance.recordError(error, stack, fatal: true);
 }

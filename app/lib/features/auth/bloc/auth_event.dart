@@ -1,115 +1,115 @@
 import 'package:equatable/equatable.dart';
-import '../../../core/enums/user_role.dart';
-import '../../../data/models/user_model.dart';
 
-/// Authentication events
-abstract class AuthEvent extends Equatable {
+import '../../../core/enums/user_role.dart';
+import '../../../core/error/app_error_code.dart';
+
+/// Receives null on success, or why the operation failed.
+typedef AuthResultCallback = void Function(AppErrorCode? error);
+
+sealed class AuthEvent extends Equatable {
   const AuthEvent();
 
   @override
   List<Object?> get props => [];
 }
 
-/// Sign in with email and password
 class SignInRequested extends AuthEvent {
+  const SignInRequested({required this.email, required this.password});
+
   final String email;
   final String password;
-
-  const SignInRequested({
-    required this.email,
-    required this.password,
-  });
 
   @override
   List<Object> get props => [email, password];
 }
 
-/// Create user account
 class SignUpRequested extends AuthEvent {
-  final String email;
-  final String password;
-  final String name;
-  final String accountType; // Keep for backward compatibility, will be converted to UserRole
-  final String role;
-
   const SignUpRequested({
     required this.email,
     required this.password,
     required this.name,
-    required this.accountType,
-    required this.role,
+    required this.userRole,
+    required this.profession,
   });
 
-  @override
-  List<Object> get props => [email, password, name, accountType, role];
-}
-
-/// Sign out
-class SignOutRequested extends AuthEvent {
-  const SignOutRequested();
-}
-
-/// Send password reset email
-class PasswordResetRequested extends AuthEvent {
   final String email;
+  final String password;
+  final String name;
+  final UserRole userRole;
+  final String profession;
 
+  @override
+  List<Object> get props => [email, password, name, userRole, profession];
+}
+
+class SignOutRequested extends AuthEvent {
+  const SignOutRequested({this.onComplete});
+
+  final AuthResultCallback? onComplete;
+}
+
+class PasswordResetRequested extends AuthEvent {
   const PasswordResetRequested({required this.email});
+
+  final String email;
 
   @override
   List<Object> get props => [email];
 }
 
-/// Check authentication status
+/// Restores the session from the last launch.
 class AuthCheckRequested extends AuthEvent {
   const AuthCheckRequested();
 }
 
-/// Permanently delete the current user's account.
-///
-/// [onComplete] receives null on success or an error message on failure.
-/// Failures are reported this way rather than through AuthLoading/AuthError,
-/// because returning to AuthAuthenticated from either makes the app's auth
-/// listener navigate home.
-class DeleteAccountRequested extends AuthEvent {
-  /// Current password, used to re-authenticate before deletion.
-  final String password;
-  final void Function(String? error)? onComplete;
+/// The user picked a role on the role selection page.
+class RoleSelected extends AuthEvent {
+  const RoleSelected(this.role, {this.onComplete});
 
-  const DeleteAccountRequested({required this.password, this.onComplete});
+  final UserRole role;
+  final AuthResultCallback? onComplete;
+
+  @override
+  List<Object?> get props => [role];
 }
 
-/// Update user profile
-///
-/// [onComplete] receives null on success or an error message on failure.
-/// Failures are reported this way rather than through [AuthError], because
-/// AuthError -> AuthAuthenticated makes the app's auth listener navigate home.
-class ProfileUpdateRequested extends AuthEvent {
-  final String? name;
-  final String? role;
-  final UserModel? user; // Optional: if provided, use this user model directly
-  final void Function(String? error)? onComplete;
+/// The user created or joined a team. Picks up their new membership and ends
+/// the new sign-up flow.
+class TeamMembershipChanged extends AuthEvent {
+  const TeamMembershipChanged();
+}
 
+/// Permanently deletes the account. [password] re-authenticates the user,
+/// which Firebase requires before deleting a long-lived session.
+class DeleteAccountRequested extends AuthEvent {
+  const DeleteAccountRequested({required this.password, this.onComplete});
+
+  final String password;
+  final AuthResultCallback? onComplete;
+}
+
+/// Saves the Edit Profile form.
+class ProfileUpdateRequested extends AuthEvent {
   const ProfileUpdateRequested({
-    this.name,
-    this.role,
-    this.user,
+    required this.name,
+    required this.profession,
     this.onComplete,
   });
 
+  final String name;
+  final String profession;
+  final AuthResultCallback? onComplete;
+
   @override
-  List<Object?> get props => [name, role, user];
+  List<Object?> get props => [name, profession];
 }
 
-/// Event to switch the signed-in user between team member and team leader.
-///
-/// [onComplete] receives null on success or an error message on failure.
-/// Failures are reported this way rather than through [AuthError], because
-/// AuthError -> AuthAuthenticated makes the app's auth listener navigate home.
+/// Switches the user between team member and team leader.
 class UserRoleChangeRequested extends AuthEvent {
-  final UserRole newRole;
-  final void Function(String? error)? onComplete;
-
   const UserRoleChangeRequested(this.newRole, {this.onComplete});
+
+  final UserRole newRole;
+  final AuthResultCallback? onComplete;
 
   @override
   List<Object?> get props => [newRole];

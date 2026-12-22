@@ -1,7 +1,7 @@
 import 'package:equatable/equatable.dart';
 
 /// Team events
-abstract class TeamEvent extends Equatable {
+sealed class TeamEvent extends Equatable {
   const TeamEvent();
 
   @override
@@ -29,10 +29,7 @@ class JoinTeamRequested extends TeamEvent {
   final String teamCode;
   final String userId;
 
-  const JoinTeamRequested({
-    required this.teamCode,
-    required this.userId,
-  });
+  const JoinTeamRequested({required this.teamCode, required this.userId});
 
   @override
   List<Object> get props => [teamCode, userId];
@@ -43,10 +40,7 @@ class LeaveTeamRequested extends TeamEvent {
   final String teamId;
   final String userId;
 
-  const LeaveTeamRequested({
-    required this.teamId,
-    required this.userId,
-  });
+  const LeaveTeamRequested({required this.teamId, required this.userId});
 
   @override
   List<Object> get props => [teamId, userId];
@@ -60,16 +54,6 @@ class LoadUserTeams extends TeamEvent {
 
   @override
   List<Object> get props => [userId];
-}
-
-/// Load team by ID
-class LoadTeam extends TeamEvent {
-  final String teamId;
-
-  const LoadTeam({required this.teamId});
-
-  @override
-  List<Object> get props => [teamId];
 }
 
 /// Update team request
@@ -93,10 +77,7 @@ class CloseTeamRequested extends TeamEvent {
   final String teamId;
   final String userId;
 
-  const CloseTeamRequested({
-    required this.teamId,
-    required this.userId,
-  });
+  const CloseTeamRequested({required this.teamId, required this.userId});
 
   @override
   List<Object> get props => [teamId, userId];
@@ -133,10 +114,7 @@ class DeleteTeamRequested extends TeamEvent {
   final String teamId;
   final String userId;
 
-  const DeleteTeamRequested({
-    required this.teamId,
-    required this.userId,
-  });
+  const DeleteTeamRequested({required this.teamId, required this.userId});
 
   @override
   List<Object> get props => [teamId, userId];

@@ -1,8 +1,12 @@
 import 'package:cloud_firestore/cloud_firestore.dart';
+import 'package:flutter/foundation.dart' show listEquals;
 import 'package:json_annotation/json_annotation.dart';
 import '../../core/enums/user_role.dart';
 
 part 'user_model.g.dart';
+
+/// Marks a copyWith argument that wasn't passed, as opposed to passed as null.
+const Object _unset = Object();
 
 @JsonSerializable()
 class UserModel {
@@ -11,8 +15,11 @@ class UserModel {
   final String email;
   final UserRole userRole; // Changed from accountType to enum
   final String role; // Medical, Engineering, etc. (specialty)
-  final String?
-  teamId; // Nullable for leaders without teams, required for members
+  final String? teamId; // The team joined or created most recently
+  /// Every team this user belongs to. Security rules use it to decide which
+  /// teammates may read this profile.
+  @JsonKey(defaultValue: <String>[])
+  final List<String> teamIds;
   final DateTime createdAt;
   final DateTime updatedAt;
   final DateTime? lastActiveAt; // New field
@@ -24,6 +31,7 @@ class UserModel {
     required this.userRole,
     required this.role,
     this.teamId,
+    this.teamIds = const [],
     required this.createdAt,
     required this.updatedAt,
     this.lastActiveAt,
@@ -115,6 +123,7 @@ class UserModel {
         userRole: UserRole.fromString(userRoleValue ?? 'teamMember'),
         role: data['role'] as String? ?? '',
         teamId: data['teamId'] as String?,
+        teamIds: _readTeamIds(data),
         createdAt: createdAt,
         updatedAt: updatedAt,
         lastActiveAt: lastActiveAt,
@@ -124,6 +133,20 @@ class UserModel {
     }
   }
 
+  /// Users saved before `teamIds` existed have only `teamId`.
+  static List<String> _readTeamIds(Map<String, dynamic> data) {
+    final ids = data['teamIds'];
+    if (ids is List) return ids.map((id) => '$id').toList();
+    final teamId = data['teamId'];
+    return teamId is String ? [teamId] : const [];
+  }
+
+  /// Fields the user edits in their profile. Team membership is left out: it
+  /// has its own writes, and a cached copy of it may be stale.
+  Map<String, dynamic> toFirestoreProfile() => toFirestore()
+    ..remove('teamId')
+    ..remove('teamIds');
+
   Map<String, dynamic> toFirestore() {
     return {
       'id': id, // Include id field for backward compatibility
@@ -132,6 +155,7 @@ class UserModel {
       'userRole': userRole.value,
       'role': role,
       if (teamId != null) 'teamId': teamId,
+      if (teamIds.isNotEmpty) 'teamIds': teamIds,
       'createdAt': Timestamp.fromDate(createdAt),
       'updatedAt': Timestamp.fromDate(updatedAt),
       if (lastActiveAt != null)
@@ -139,16 +163,19 @@ class UserModel {
     };
   }
 
+  /// Omitted fields keep their value; nullable fields can be cleared by
+  /// passing null.
   UserModel copyWith({
     String? id,
     String? name,
     String? email,
     UserRole? userRole,
     String? role,
-    String? teamId,
+    Object? teamId = _unset,
+    List<String>? teamIds,
     DateTime? createdAt,
     DateTime? updatedAt,
-    DateTime? lastActiveAt,
+    Object? lastActiveAt = _unset,
   }) {
     return UserModel(
       id: id ?? this.id,
@@ -156,10 +183,13 @@ class UserModel {
       email: email ?? this.email,
       userRole: userRole ?? this.userRole,
       role: role ?? this.role,
-      teamId: teamId ?? this.teamId,
+      teamId: identical(teamId, _unset) ? this.teamId : teamId as String?,
+      teamIds: teamIds ?? this.teamIds,
       createdAt: createdAt ?? this.createdAt,
       updatedAt: updatedAt ?? this.updatedAt,
-      lastActiveAt: lastActiveAt ?? this.lastActiveAt,
+      lastActiveAt: identical(lastActiveAt, _unset)
+          ? this.lastActiveAt
+          : lastActiveAt as DateTime?,
     );
   }
 
@@ -172,7 +202,8 @@ class UserModel {
         other.email == email &&
         other.userRole == userRole &&
         other.role == role &&
-        other.teamId == teamId;
+        other.teamId == teamId &&
+        listEquals(other.teamIds, teamIds);
   }
 
   @override
@@ -182,7 +213,8 @@ class UserModel {
         email.hashCode ^
         userRole.hashCode ^
         role.hashCode ^
-        teamId.hashCode;
+        teamId.hashCode ^
+        Object.hashAll(teamIds);
   }
 
   @override

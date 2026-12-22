@@ -28,7 +28,14 @@ app/android/**/*.keystore
 .idea/
 .DS_Store
 Thumbs.db
-.claude
+
+# Claude Code: personal settings stay local, shared ones are committed
+**/.claude/*
+!/.claude/settings.json
+!/.claude/skills/
+
+# Browser automation output
+.playwright-mcp/
 
 # Build and logs
 logs/

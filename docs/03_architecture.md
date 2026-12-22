@@ -1,191 +1,118 @@
-# Application Architecture
+# Architecture
 
-_Last verified against the codebase: 2026-10-24._
+## Overview
 
-## High-Level Structure
-
-Kapok follows a layered architecture with clear separation of concerns:
-
-```
-┌─────────────────────────────────────────────────────────────┐
-│                    Presentation Layer                        │
-│  (Pages, Widgets, BLoCs)                                    │
-├─────────────────────────────────────────────────────────────┤
-│                    Business Logic Layer                      │
-│  (BLoCs, Providers, Services)                               │
-├─────────────────────────────────────────────────────────────┤
-│                    Data Layer                                │
-│  (Repositories, Data Sources, Models)                       │
-├─────────────────────────────────────────────────────────────┤
-│                    Infrastructure                            │
-│  (Firebase, Hive, Mapbox, Platform Services)                │
-└─────────────────────────────────────────────────────────────┘
+```mermaid
+flowchart TD
+    UI["Pages and widgets<br/>lib/features, lib/app"] -->|events| Bloc["BLoCs and cubits"]
+    Bloc -->|states| UI
+    Bloc --> Repo["Repositories<br/>lib/data/repositories"]
+    Repo -->|reads| FS["FirebaseSource"]
+    Repo -->|cache| HS["HiveSource"]
+    Repo -->|"changes that can wait"| Sync["SyncService"]
+    Repo -->|"changes that need a connection"| FS
+    Sync -->|online| FS
+    Sync -->|"offline: queue"| Hive[("Hive")]
+    HS --> Hive
+    FS --> Firestore[("Firestore and Auth")]
+    Repo --> Maps["OfflineMapSource"]
+    Maps --> Mapbox[("Mapbox SDK tile store")]
 ```
 
-## State Management
+- **Pages and widgets** show state and send events. They never call Firebase or Hive.
+- **BLoCs** turn events into repository calls and states. Failures carry an `AppErrorCode`, never text.
+- **Repositories** decide between server, cache and queue, and check permissions.
+- **Sources** each wrap one backend.
 
-### BLoC Pattern
+`lib/injection_container.dart` builds everything with `get_it` and passes dependencies through constructors. Only `main.dart`, `kapok_app.dart` and pages read from the locator.
 
-The app uses `flutter_bloc` for state management with four main BLoCs:
+## State
 
-| BLoC | Responsibility |
-|------|----------------|
-| `AuthBloc` | User authentication state |
-| `TaskBloc` | Task CRUD operations |
-| `TeamBloc` | Team management |
-| `MapBloc` | Map state and offline caching |
+| BLoC or cubit | Holds |
+|---|---|
+| `AuthBloc` | The signed-in user |
+| `TeamBloc` | The user's teams, and the members of the last opened team |
+| `TaskBloc` | The tasks currently loaded |
+| `MapBloc` | The camera and the offline map region |
+| `ThemeCubit`, `LanguageCubit` | Preferences, saved in Hive |
 
-All four are provided **once** at the app root (`MultiBlocProvider` in `lib/app/kapok_app.dart`), so every page shares the same instance. A page that loads a narrower data set into a shared BLoC must restore the app-wide data when it closes. For example, `TeamDetailPage` loads one team's tasks into `TaskBloc` and re-dispatches `LoadUserTeams` in `dispose()` so the Tasks tab, badge and map reload all of the user's tasks.
+Each is created once, in `lib/app/kapok_app.dart`, and shared by every page. `TeamState` and `TaskState` carry their lists in every subclass, so a page never loses its data while something loads or fails.
 
-Each BLoC follows this structure:
-- **Events**: User actions or system triggers (e.g., `SignInRequested`)
-- **States**: Current application state (e.g., `AuthAuthenticated`)
-- **Bloc**: Business logic connecting events to states
-
-### Provider Pattern
-
-`ChangeNotifier` providers manage UI preferences:
-- `ThemeProvider`: Light / Dark / Default theme modes (the "Default" option follows the device setting; user-facing label is "Default", not "System")
-- `LanguageProvider`: English/Spanish locale selection
-
-## Dependency Injection
-
-GetIt service locator (`lib/injection_container.dart`) manages dependencies:
-
-```dart
-// Example access pattern
-final authBloc = sl<AuthBloc>();
-final taskRepository = sl<TaskRepository>();
-```
-
-### Registration Categories
-
-1. **Services** (Singletons): Core platform services
-2. **Data Sources** (Singletons): Database and API access
-3. **Repositories** (Singletons): Business logic and data coordination
-4. **BLoCs** (Factories): registered as factories, but only resolved once each, at the app root (see above)
+Because the BLoCs are shared, a page that loads a narrower list must restore the full one. `TeamDetailPage` loads one team's tasks and reloads all of the user's teams and tasks when it closes.
 
 ## Navigation
 
-### Named Routes
+Named routes live in `lib/app/router.dart`. `/task-detail` and `/team-detail` check their arguments and show `NotFoundPage` if they are missing, for example after a browser refresh. A listener in `kapok_app.dart` moves the user when they sign in or out:
 
-All navigation uses named routes defined in `lib/app/router.dart`:
+| Situation | Destination |
+|---|---|
+| First launch | Onboarding slides, then sign-in |
+| New account | Create Team, Join Team or Home, by role |
+| No role or team yet | Role selection |
+| First sign-in on this device | About, with a Continue button |
+| Otherwise | Home |
 
-| Route | Page |
-|-------|------|
-| `/login` | LoginPage |
-| `/signup` | SignupPage |
-| `/forgot-password` | ForgotPasswordPage |
-| `/role-selection` | RoleSelectionPage |
-| `/home` | HomePage (Map, Tasks, Teams, Profile tabs) |
-| `/about` | AboutPage |
-| `/acknowledgements` | AcknowledgementsPage |
-| `/tasks` | TasksPage |
-| `/create-task` | CreateTaskPage |
-| `/task-detail` | TaskDetailPage |
-| `/edit-task` | EditTaskPage |
-| `/teams` | TeamsPage |
-| `/create-team` | CreateTeamPage |
-| `/join-team` | JoinTeamPage |
-| `/team-detail` | TeamDetailPage |
-| `/map` | MapPage |
-| `/map-test` | MapTestPage |
-| `/map-cache` | MapCachePage |
-| `/profile` | ProfilePage |
-| `/edit-profile` | EditProfilePage |
-| `/settings` | SettingsPage |
-| `/onboarding` | OnboardingPage |
-| `/analytics` | AnalyticsPage |
+`/analytics` exists but nothing links to it.
 
-Routes not linked from any UI today: `/map-test` (development page), `/edit-task` (placeholder; editing happens inside TaskDetailPage), and `/analytics`. `EditTeamPage` is pushed directly with `MaterialPageRoute` from TeamDetailPage rather than through a named route.
+## Offline changes
 
-### Route Parameters
+Every change that is safe to apply late goes through `SyncService.submit`, online or offline, so a replay runs the same write as a live change.
 
-Some routes accept parameters:
-- `/team-detail`: Receives `TeamModel`
-- `/task-detail`: Receives `{task: TaskModel, currentUserId: String}`
-- `/onboarding`: Accepts optional `VoidCallback` for completion
-
-## Data Flow
-
-### Repository Pattern
-
-```
-UI Layer                Business Layer           Data Layer
-┌──────────┐           ┌──────────────┐         ┌──────────────┐
-│  Widget  │ ──event──▶│    BLoC      │ ──────▶│  Repository  │
-│          │◀──state── │              │◀────── │              │
-└──────────┘           └──────────────┘         └──────────────┘
-                                                      │
-                                    ┌─────────────────┼─────────────────┐
-                                    ▼                 ▼                 ▼
-                              ┌──────────┐     ┌──────────┐     ┌──────────┐
-                              │  Hive    │     │ Firebase │     │  Mapbox  │
-                              │  (Local) │     │ (Remote) │     │  (Maps)  │
-                              └──────────┘     └──────────┘     └──────────┘
+```mermaid
+sequenceDiagram
+    participant R as Repository
+    participant S as SyncService
+    participant H as Hive queue
+    participant F as Firestore
+    R->>S: submit(change)
+    alt online and nothing queued
+        S->>F: write
+        F-->>S: accepted or refused
+        S-->>R: result or error
+    else offline, unreachable, or older changes waiting
+        S->>H: store with the user's ID
+        S-->>R: queued
+        Note over S,H: on reconnect, launch or retry timer
+        S->>F: replay, oldest first
+        alt accepted
+            S->>H: remove
+        else refused by the server
+            S->>H: move to sync_failed
+            Note over S: the banner offers Retry and Discard
+        end
+    end
 ```
 
-### Offline-First Strategy
+Joining, leaving, deleting or transferring a team, removing members, changing roles and deleting an account depend on the server's current state, so they need a connection. The reasoning is in [ADR-002](adr/002-offline-write-queue.md).
 
-1. **Write Operations**: Save to Hive first, then sync to Firebase
-2. **Read Operations**: Try Firebase, fall back to Hive cache
-3. **Sync Queue**: Failed operations queued for later retry
-4. **Network Monitoring**: `SyncService` listens to `connectivity_plus` and syncs on reconnection; repositories use `NetworkChecker` to decide whether to write to Firebase directly or queue
+Lists come from the server when it answers and from Hive when it can't be reached. A refusal, such as `permission-denied`, is shown as an error instead of being hidden behind cached data. Queued task changes are applied on top of what the server returns.
 
-## App Initialization Flow
+## Joining a team
 
-```
-main.dart
-    │
-    ▼
-Load Environment Variables (.env)
-    │
-    ▼
-Initialize Firebase
-    │
-    ▼
-Route errors to Crashlytics (iOS/Android only; skipped on web)
-    │
-    ▼
-Initialize Dependencies (GetIt)
-    │
-    ▼
-Initialize Core Services
-    │
-    ▼
-SplashWrapper
-    │
-    ├──▶ SplashScreen (~500ms minimum)
-    │
-    ├──▶ OnboardingPage (if first launch)
-    │
-    ├──▶ AboutPage (on first login, as post-login landing)
-    │
-    └──▶ KapokApp (main app with BLoC providers)
+```mermaid
+sequenceDiagram
+    participant U as App
+    participant F as Firestore
+    participant R as Security rules
+    U->>F: get teamCodes/{code}
+    F-->>U: teamId
+    U->>F: one batch: users/{uid}.joinCode = code,<br/>teams/{teamId}.memberIds += uid
+    F->>R: evaluate the batch
+    R->>R: joinCode after the write == team.teamCode?<br/>team active, 50 members or fewer,<br/>only this user added?
+    alt all true
+        R-->>U: joined
+    else
+        R-->>U: permission-denied
+    end
 ```
 
-There is no manual Sync button in Settings anymore. `SyncService` pushes queued changes automatically on startup and whenever connectivity returns, and the refresh button on the Tasks page re-fetches teams and tasks (`LoadUserTeams` → `LoadTasksForUserTeamsRequested`).
+The team can't be read before joining, and codes can't be listed. See [ADR-001](adr/001-invite-code-proof.md).
 
-## Error Handling
+## Startup
 
-### Custom Exceptions
+`main.dart` loads `.env`, starts Firebase and crash reporting, registers dependencies, opens Hive and runs `KapokApp`. If any step fails, `StartupErrorApp` offers a retry instead of a blank screen. Crashlytics is skipped on web, which it doesn't support.
 
-The app defines specialized exceptions in `lib/core/error/exceptions.dart`:
+## Errors
 
-- `AuthException`: Authentication failures
-- `NetworkException`: Connectivity issues
-- `DatabaseException`: Firestore/Hive errors
-- `LocationException`: GPS/location errors
-- `ValidationException`: Form validation failures
-- `PermissionException`: Access denied errors
-- `CacheException`: Local storage errors
-- `TeamException`: Team operation errors
-- `TaskException`: Task operation errors
-- `SyncException`: Synchronization errors
-
-### Error Flow
-
-1. Data sources throw specific exceptions
-2. Repositories catch and may transform exceptions
-3. BLoCs catch exceptions and emit error states
-4. UI displays user-friendly error messages via SnackBars
+`FirebaseSource` and the repositories throw an `AppException` with an `AppErrorCode`. `lib/core/error/error_message.dart` turns the code into English or Spanish text. Exception text and Firebase codes are never shown to users.
+`failure_kind.dart` separates failures worth retrying from refusals. `SyncService` and the cache fallback both rely on it.

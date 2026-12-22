@@ -1,12 +1,12 @@
 # Kapok – Client Action Guide: Getting on the App Store & Google Play
 
-**Date:** 2026-05-26 (status updated 2026-10-24)
+**Date:** 2026-05-26 (status updated 2026-12-22)
 **Audience:** A Fair Resolution, LLC (the app owner) — *not* the engineering team
 **Companion document:** [`15_store_readiness_evaluation.md`](15_store_readiness_evaluation.md) covers the technical / engineering work. This document covers everything that **only you, the business owner, can do.**
 
 ---
 
-## Status as of 2026-10-24
+## Status as of 2026-12-22
 
 Decisions made and work done since this guide was written:
 

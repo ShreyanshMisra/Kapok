@@ -1,38 +1,37 @@
-import 'package:flutter/foundation.dart' show kDebugMode, kIsWeb;
+import 'dart:async';
+
+import 'package:flutter/foundation.dart' show kIsWeb;
 import 'package:flutter/material.dart';
 import 'package:flutter_bloc/flutter_bloc.dart';
+import 'package:pointer_interceptor/pointer_interceptor.dart';
+
+import '../../../app/router.dart';
 import '../../../core/constants/app_colors.dart';
 import '../../../core/constants/mapbox_constants.dart';
-import '../../../core/enums/task_priority.dart';
-import '../../../core/enums/task_status.dart';
+import '../../../core/localization/app_localizations.dart';
 import '../../../core/services/geolocation_service.dart';
-import '../../../core/widgets/priority_stars.dart';
-import 'dart:convert';
-import 'package:http/http.dart' as http;
+import '../../../core/services/place_search_service.dart';
+import '../../../core/utils/logger.dart';
+import '../../../core/utils/snackbars.dart';
+import '../../../core/widgets/kapok_logo.dart';
+import '../../../data/models/task_model.dart';
+import '../../../injection_container.dart';
+import '../../auth/bloc/auth_bloc.dart';
+import '../../auth/bloc/auth_state.dart';
+import '../../tasks/bloc/task_bloc.dart';
 import '../bloc/map_bloc.dart';
 import '../bloc/map_event.dart';
 import '../bloc/map_state.dart';
-import '../../../data/models/offline_map_region_model.dart';
-import '../../../data/models/task_model.dart';
 import '../models/map_camera_state.dart';
+import '../models/map_controller.dart';
+import '../widgets/map_filter.dart';
+import '../widgets/map_pin.dart';
+import '../widgets/map_search_bar.dart';
 import '../widgets/mapbox_map_view.dart';
-import '../web/mapbox_web_controller_stub.dart'
-    if (dart.library.html) '../web/mapbox_web_controller.dart';
-import '../mobile/mapbox_mobile_controller.dart';
-import '../../../core/localization/app_localizations.dart';
-import '../../auth/bloc/auth_bloc.dart';
-import '../../auth/bloc/auth_state.dart';
-import '../../teams/bloc/team_bloc.dart';
-import '../../teams/bloc/team_event.dart';
-import '../../teams/bloc/team_state.dart';
-import '../../tasks/bloc/task_bloc.dart';
-import '../../tasks/bloc/task_state.dart';
-import '../../../app/router.dart';
-import '../../../core/widgets/kapok_logo.dart';
-import '../../../core/utils/logger.dart';
+import '../widgets/task_preview_sheet.dart';
 
-/// Map page showing interactive map with live, location-based offline map functionality
-/// It orchestrates a continuous cycle of "current location → live snapshot → offline cache refresh"
+/// Map of the user's surroundings with a marker for every task in TaskBloc,
+/// which the tasks page keeps loaded.
 class MapPage extends StatefulWidget {
   const MapPage({super.key});
 
@@ -41,1108 +40,271 @@ class MapPage extends StatefulWidget {
 }
 
 class _MapPageState extends State<MapPage> {
-  MapboxWebController? _webMapController;
-  MapboxMobileController? _mobileMapController;
+  static const _overviewZoom = 15.0;
+  static const _searchResultZoom = 14.0;
 
-  // User's current location for initial map position
-  MapCameraState? _userLocationCamera;
-
-  // Search state
-  final TextEditingController _searchController = TextEditingController();
-  List<Map<String, dynamic>> _searchResults = [];
-  bool _isSearching = false;
-  bool _showSearchResults = false;
-
-  // Last tasks loaded for the map. Kept across MapBloc states because offline
-  // tile progress replaces MapWithTasks with MapReady/OfflineRegionUpdating.
-  List<TaskModel>? _mapTasks;
-
-  // Map filter state
-  TaskStatus? _filterStatus;
-  TaskPriority? _filterPriority;
-
+  final _geolocation = sl<GeolocationService>();
+  MapController? _map;
+  MapCameraState? _userLocation;
+  MapFilter _filter = (status: null, priority: null);
 
   @override
   void initState() {
     super.initState();
-    // Load user location first, then initialize map
-    _loadUserLocation();
-
-    // Use post-frame callback to ensure BlocProvider is available
-    WidgetsBinding.instance.addPostFrameCallback((_) {
-      if (!mounted) return;
-      context.read<MapBloc>().add(const MapStarted());
-
-      // Load user's teams to get team IDs for task filtering
-      final authState = context.read<AuthBloc>().state;
-      if (authState is AuthAuthenticated) {
-        context.read<TeamBloc>().add(
-          LoadUserTeams(userId: authState.user.id),
-        );
-      }
-    });
+    context.read<MapBloc>().add(const MapStarted());
+    unawaited(_findUser());
   }
 
-  /// Load user's current location for initial map position
-  Future<void> _loadUserLocation() async {
+  Future<void> _findUser() async {
     try {
-      final geolocationService = GeolocationService.instance;
-
-      // Check and request permission if needed
-      final hasPermission = await geolocationService.hasLocationPermission();
-      if (!hasPermission) {
-        final permission = await geolocationService.requestLocationPermission();
-        // Check if permission was granted
-        final isGranted = permission.name == 'always' || permission.name == 'whileInUse';
-        if (!isGranted) {
-          // Fall back to default location if permission denied
-          return;
-        }
-      }
-
-      // Get current position
-      final position = await geolocationService.getCurrentPosition();
-
-      if (mounted) {
-        setState(() {
-          _userLocationCamera = MapCameraState(
-            latitude: position.latitude,
-            longitude: position.longitude,
-            zoom: 15.0,
-          );
-        });
-      }
+      final position = await _geolocation.getCurrentPosition();
+      if (!mounted) return;
+      setState(() {
+        _userLocation = MapCameraState(
+          latitude: position.latitude,
+          longitude: position.longitude,
+          zoom: _overviewZoom,
+        );
+      });
     } catch (e) {
-      debugPrint('Error loading user location: $e');
-      // Fall back to default location on error
+      Logger.map('Opening the map without a location', error: e);
     }
   }
 
-  /// Fly to user's current location
-  void _goToCurrentLocation() async {
+  Future<void> _goToCurrentLocation() async {
     try {
-      final geolocationService = GeolocationService.instance;
-      final position = await geolocationService.getCurrentPosition();
-      _webMapController?.flyTo(position.latitude, position.longitude, 15.0);
-      _mobileMapController?.flyTo(position.latitude, position.longitude, 15.0);
+      final position = await _geolocation.getCurrentPosition();
+      _map?.flyTo(position.latitude, position.longitude, _overviewZoom);
     } catch (e) {
       Logger.map('Could not get current location', error: e);
-      if (mounted) {
-        ScaffoldMessenger.of(context).showSnackBar(
-          SnackBar(
-            content: Text(AppLocalizations.of(context).couldNotGetYourLocation),
-          ),
-        );
-      }
+      if (!mounted) return;
+      final l = AppLocalizations.of(context);
+      final turnedOff =
+          e is LocationUnavailableException &&
+          e.reason == LocationFailure.turnedOff;
+      showMessage(
+        context,
+        turnedOff ? l.locationTurnedOff : l.couldNotGetYourLocation,
+      );
     }
   }
 
-  void _loadTasksOnMap(BuildContext context, TeamLoaded teamState) {
-    final authState = context.read<AuthBloc>().state;
-    if (authState is! AuthAuthenticated) return;
+  /// Shows a searched place and keeps the area around it available offline.
+  void _goToPlace(PlaceResult place) {
+    _map?.flyTo(place.latitude, place.longitude, _searchResultZoom);
     context.read<MapBloc>().add(
-      LoadTasksOnMap(
-        teamIds: teamState.teams.map((team) => team.id).toList(),
-        userId: authState.user.id,
+      OfflineBubbleRefreshRequested(
+        force: true,
+        targetLat: place.latitude,
+        targetLon: place.longitude,
       ),
     );
   }
 
-  @override
-  void dispose() {
-    // Dispose map controllers when page is disposed (e.g., on logout)
-    _webMapController?.dispose();
-    _webMapController = null;
-    _mobileMapController?.dispose();
-    _mobileMapController = null;
-    _searchController.dispose();
-    super.dispose();
+  void _previewTask(TaskModel task) {
+    showTaskPreview(
+      context,
+      task: task,
+      onOpen: () {
+        final auth = context.read<AuthBloc>().state;
+        Navigator.of(context).pushNamed(
+          AppRouter.taskDetail,
+          arguments: {
+            'task': task,
+            'currentUserId': auth is AuthAuthenticated ? auth.user.id : '',
+          },
+        );
+      },
+    );
   }
 
   @override
   Widget build(BuildContext context) {
-    // Listen for auth state changes to dispose map on logout
-    return BlocListener<AuthBloc, AuthState>(
-      listener: (context, authState) {
-        if (authState is AuthUnauthenticated) {
-          // Dispose map controllers immediately when user logs out
-          _webMapController?.dispose();
-          _webMapController = null;
-          _mobileMapController?.dispose();
-          _mobileMapController = null;
-        }
-      },
-      child: Scaffold(
-        appBar: AppBar(
-          backgroundColor: Theme.of(context).appBarTheme.backgroundColor,
-          elevation: 0,
-          foregroundColor: Theme.of(context).appBarTheme.foregroundColor,
-          automaticallyImplyLeading: false,
-          centerTitle: true,
-          title: Text(AppLocalizations.of(context).map),
-          actions: [
-            IconButton(
-              icon: const Icon(Icons.storage),
-              tooltip: AppLocalizations.of(context).viewOfflineMaps,
-              onPressed: () {
-                Navigator.of(context).pushNamed('/map-cache');
-              },
-            ),
-            const KapokLogo(),
-          ],
-        ),
-        body: MultiBlocListener(
-          listeners: [
-            // Listen for team loading to trigger task loading on map
-            BlocListener<TeamBloc, TeamState>(
-              listener: (context, teamState) {
-                if (teamState is TeamLoaded) {
-                  _loadTasksOnMap(context, teamState);
-                }
-              },
-            ),
-            // Reload map tasks when tasks are created, edited or deleted
-            BlocListener<TaskBloc, TaskState>(
-              listenWhen: (previous, current) =>
-                  current is TaskCreated ||
-                  current is TaskUpdated ||
-                  current is TaskDeleted,
-              listener: (context, _) {
-                final teamState = context.read<TeamBloc>().state;
-                if (teamState is TeamLoaded) {
-                  _loadTasksOnMap(context, teamState);
-                }
-              },
-            ),
-            // Listen for map errors
-            BlocListener<MapBloc, MapState>(
-              listener: (context, state) {
-                if (state is MapError) {
-                  ScaffoldMessenger.of(context).showSnackBar(
-                    SnackBar(
-                      content: Text(AppLocalizations.of(context).mapLoadFailed),
-                    ),
-                  );
-                }
-                // When MapReset is triggered, MapBloc emits MapLoading state
-                // Dispose the map controllers immediately to stop the map
-                if (state is MapLoading && (_webMapController != null || _mobileMapController != null)) {
-                  _webMapController?.dispose();
-                  _webMapController = null;
-                  _mobileMapController?.dispose();
-                  _mobileMapController = null;
-                }
-              },
-            ),
-          ],
-          child: BlocBuilder<MapBloc, MapState>(
-            builder: (context, state) {
-            // Debug: Show current state (throttled to avoid spam)
-            // Removed frequent state logging - only log on state changes if needed
-
-            if (state is MapLoading) {
-              return Center(
-                child: Column(
-                  mainAxisAlignment: MainAxisAlignment.center,
-                  children: [
-                    const CircularProgressIndicator(),
-                    const SizedBox(height: 16),
-                    Text(AppLocalizations.of(context).loadingMapForYourLocation),
-                    if (kDebugMode) ...[
-                      const SizedBox(height: 8),
-                      Text(
-                        'State: LoadingRegion',
-                        style: TextStyle(
-                          fontSize: 10,
-                          color: AppColors.textSecondary,
-                          fontStyle: FontStyle.italic,
-                        ),
-                      ),
-                    ],
-                  ],
-                ),
-              );
-            }
-
-            if (state is MapReady) {
-              return _buildInteractiveMap(
-                context,
-                region: state.region,
-                isOffline: state.isOfflineMode,
-                camera: state.lastCamera,
-                progressOverlay: null,
-              );
-            }
-
-            if (state is OfflineRegionUpdating) {
-              return _buildInteractiveMap(
-                context,
-                region: state.region,
-                isOffline: state.isOfflineMode,
-                camera: null,
-                progressOverlay: state.progress,
-              );
-            }
-
-            if (state is MapWithTasks) {
-              _mapTasks = state.tasks;
-              return _buildInteractiveMap(
-                context,
-                region: state.region,
-                isOffline: state.isOfflineMode,
-                camera: state.lastCamera,
-                progressOverlay: null,
-                tasks: state.tasks,
-              );
-            }
-
-            // Initial or error state
-            return Center(
-              child: Column(
-                mainAxisAlignment: MainAxisAlignment.center,
-                children: [
-                  Icon(
-                    state is MapError
-                        ? Icons.error_outline
-                        : Icons.map_outlined,
-                    size: 64,
-                    color: state is MapError
-                        ? AppColors.error
-                        : AppColors.textSecondary,
-                  ),
-                  const SizedBox(height: 16),
-                  if (state is MapError) ...[
-                    Text(
-                      AppLocalizations.of(context).mapLoadFailed,
-                      style: TextStyle(
-                        fontSize: 16,
-                        fontWeight: FontWeight.bold,
-                        color: AppColors.error,
-                      ),
-                      textAlign: TextAlign.center,
-                    ),
-                  ] else ...[
-                    Text(
-                      AppLocalizations.of(context).mapWaitingForRegion,
-                      style: TextStyle(
-                        fontSize: 16,
-                        color: AppColors.textSecondary,
-                      ),
-                    ),
-                  ],
-                  if (kDebugMode) ...[
-                    const SizedBox(height: 8),
-                    Text(
-                      'State: ${state.runtimeType}',
-                      style: TextStyle(
-                        fontSize: 10,
-                        color: AppColors.textSecondary,
-                        fontStyle: FontStyle.italic,
-                      ),
-                    ),
-                  ],
-                  const SizedBox(height: 32),
-                  ElevatedButton.icon(
-                    onPressed: () {
-                      context.read<MapBloc>().add(
-                        const OfflineBubbleRefreshRequested(force: true),
-                      );
-                    },
-                    icon: const Icon(Icons.location_on),
-                    label: Text(AppLocalizations.of(context).refreshOfflineRegion),
-                    style: ElevatedButton.styleFrom(
-                      backgroundColor: Theme.of(context).colorScheme.primary,
-                      foregroundColor: Theme.of(context).colorScheme.onPrimary,
-                    ),
-                  ),
-                ],
-              ),
-            );
-          },
+    final l = AppLocalizations.of(context);
+    final appBarTheme = Theme.of(context).appBarTheme;
+    return Scaffold(
+      appBar: AppBar(
+        backgroundColor: appBarTheme.backgroundColor,
+        elevation: 0,
+        foregroundColor: appBarTheme.foregroundColor,
+        automaticallyImplyLeading: false,
+        centerTitle: true,
+        title: Text(l.map),
+        actions: [
+          IconButton(
+            icon: const Icon(Icons.storage),
+            tooltip: l.viewOfflineMaps,
+            onPressed: () =>
+                Navigator.of(context).pushNamed(AppRouter.mapCache),
           ),
-        ),
+          const KapokLogo(),
+        ],
+      ),
+      body: BlocConsumer<MapBloc, MapState>(
+        listener: (context, state) {
+          if (state is MapError) showMessage(context, l.mapLoadFailed);
+          // The map widget, and with it the controller, is gone.
+          if (state is! MapReady) _map = null;
+        },
+        builder: (context, state) => switch (state) {
+          MapLoading() => const _LoadingMap(),
+          MapError() => const _MapFailed(),
+          MapReady() => _buildMap(context, state),
+        },
       ),
     );
   }
 
-  Widget _buildSearchBar(BuildContext context) {
-    final surfaceColor = Theme.of(context).colorScheme.surface;
-    return Column(
-      mainAxisSize: MainAxisSize.min,
-      children: [
-        Card(
-          color: surfaceColor.withValues(alpha: 0.95),
-          elevation: 4,
-          shape: RoundedRectangleBorder(
-            borderRadius: BorderRadius.circular(12),
-          ),
-          child: TextField(
-            controller: _searchController,
-            decoration: InputDecoration(
-              hintText: AppLocalizations.of(context).searchLocation,
-              prefixIcon: const Icon(Icons.search),
-              suffixIcon: _searchController.text.isNotEmpty
-                  ? IconButton(
-                      icon: const Icon(Icons.clear),
-                      onPressed: () {
-                        _searchController.clear();
-                        setState(() {
-                          _searchResults = [];
-                          _showSearchResults = false;
-                        });
-                      },
-                    )
-                  : null,
-              border: InputBorder.none,
-              contentPadding: const EdgeInsets.symmetric(
-                horizontal: 16,
-                vertical: 14,
-              ),
-            ),
-            onChanged: (value) {
-              if (value.length >= 3) {
-                _performSearch(value);
-              } else {
-                setState(() {
-                  _searchResults = [];
-                  _showSearchResults = false;
-                });
-              }
-            },
-            onSubmitted: (value) {
-              if (value.isNotEmpty) {
-                _performSearch(value);
-              }
-            },
-          ),
-        ),
-        if (_showSearchResults && _searchResults.isNotEmpty)
-          Card(
-            color: surfaceColor,
-            elevation: 4,
-            margin: const EdgeInsets.only(top: 4),
-            shape: RoundedRectangleBorder(
-              borderRadius: BorderRadius.circular(12),
-            ),
-            child: ConstrainedBox(
-              constraints: const BoxConstraints(maxHeight: 200),
-              child: ListView.builder(
-                shrinkWrap: true,
-                padding: EdgeInsets.zero,
-                itemCount: _searchResults.length,
-                itemBuilder: (context, index) {
-                  final result = _searchResults[index];
-                  return ListTile(
-                    dense: true,
-                    leading: const Icon(Icons.location_on, size: 20),
-                    title: Text(
-                      result['place_name'] as String? ?? '',
-                      maxLines: 2,
-                      overflow: TextOverflow.ellipsis,
-                      style: const TextStyle(fontSize: 13),
-                    ),
-                    onTap: () => _selectSearchResult(result),
-                  );
-                },
-              ),
-            ),
-          ),
-        if (_isSearching)
-          const Padding(
-            padding: EdgeInsets.only(top: 8),
-            child: LinearProgressIndicator(),
-          ),
-      ],
-    );
-  }
-
-  Future<void> _performSearch(String query) async {
-    setState(() => _isSearching = true);
-    try {
-      final token = MapboxConstants.accessToken;
-      final encodedQuery = Uri.encodeComponent(query);
-      final url = Uri.parse(
-        'https://api.mapbox.com/geocoding/v5/mapbox.places/$encodedQuery.json?access_token=$token&limit=5',
-      );
-      final response = await http.get(url);
-      if (response.statusCode == 200) {
-        final data = json.decode(response.body) as Map<String, dynamic>;
-        final features = data['features'] as List<dynamic>? ?? [];
-        setState(() {
-          _searchResults = features.cast<Map<String, dynamic>>();
-          _showSearchResults = true;
-          _isSearching = false;
-        });
-      } else {
-        setState(() {
-          _isSearching = false;
-          _showSearchResults = false;
-        });
-      }
-    } catch (e) {
-      setState(() {
-        _isSearching = false;
-        _showSearchResults = false;
-      });
-    }
-  }
-
-  void _selectSearchResult(Map<String, dynamic> result) {
-    final center = result['center'] as List<dynamic>?;
-    if (center != null && center.length >= 2) {
-      final lng = (center[0] as num).toDouble();
-      final lat = (center[1] as num).toDouble();
-
-      // Animate map to the location
-      _webMapController?.flyTo(lat, lng, 14.0);
-      _mobileMapController?.flyTo(lat, lng, 14.0);
-
-      // Trigger offline cache for the searched location
-      context.read<MapBloc>().add(
-        OfflineBubbleRefreshRequested(
-          force: true,
-          targetLat: lat,
-          targetLon: lng,
-        ),
-      );
-
-      setState(() {
-        _searchController.text = result['place_name'] as String? ?? '';
-        _searchResults = [];
-        _showSearchResults = false;
-      });
-    }
-  }
-
-  Widget _buildInteractiveMap(
-    BuildContext context, {
-    OfflineMapRegion? region,
-    required bool isOffline,
-    MapCameraState? camera,
-    double? progressOverlay,
-    List<TaskModel>? tasks,
-  }) {
-    tasks ??= _mapTasks;
-    final theme = Theme.of(context);
-    final surfaceColor = theme.colorScheme.surface;
-    // Priority: 1) provided camera, 2) user location, 3) region center, 4) default (UMass Amherst)
-    final initialCamera = camera ??
-        _userLocationCamera ??
+  /// Where the map opens. Later changes don't move it.
+  MapCameraState _initialCamera(MapReady state) {
+    final region = state.region;
+    return state.lastCamera ??
+        _userLocation ??
         (region != null
             ? MapCameraState(
                 latitude: region.centerLat,
                 longitude: region.centerLon,
                 zoom: region.zoomMax.toDouble(),
               )
-            : MapCameraState(
+            : const MapCameraState(
                 latitude: MapboxConstants.defaultLatitude,
                 longitude: MapboxConstants.defaultLongitude,
                 zoom: MapboxConstants.defaultZoom,
               ));
+  }
 
-    return SizedBox.expand(
-      child: Stack(
+  Widget _buildMap(BuildContext context, MapReady state) {
+    final colors = Theme.of(context).colorScheme;
+    final camera = _initialCamera(state);
+    final tasks = context
+        .watch<TaskBloc>()
+        .state
+        .tasks
+        .where(_filter.matches)
+        .toList();
+
+    return Stack(
+      children: [
+        Positioned.fill(
+          child: MapboxMapView(
+            initialLatitude: camera.latitude,
+            initialLongitude: camera.longitude,
+            initialZoom: camera.zoom,
+            tasks: tasks,
+            onTaskMarkerTap: _previewTask,
+            onMapReady: (controller) => setState(() => _map = controller),
+            // The new state also rebuilds the web markers where the map is now.
+            onCameraIdle: (camera) =>
+                context.read<MapBloc>().add(MapCameraMoved(camera)),
+          ),
+        ),
+        // On mobile, Mapbox draws the markers.
+        if (kIsWeb)
+          for (final task in tasks) ?_buildWebMarker(task),
+        Positioned(
+          top: 16,
+          left: 16,
+          child: Card(
+            color: colors.surface.withValues(alpha: 0.95),
+            elevation: 4,
+            shape: RoundedRectangleBorder(
+              borderRadius: BorderRadius.circular(12),
+            ),
+            child: IconButton(
+              icon: Icon(Icons.my_location, color: colors.primary),
+              tooltip: AppLocalizations.of(context).currentLocation,
+              onPressed: _goToCurrentLocation,
+            ),
+          ),
+        ),
+        Positioned(
+          top: 16,
+          left: 64,
+          right: 16,
+          child: PointerInterceptor(
+            child: MapSearchBar(
+              search: sl<PlaceSearchService>().search,
+              onSelected: _goToPlace,
+            ),
+          ),
+        ),
+        // Above the home page's create-task button.
+        Positioned(
+          bottom: 96,
+          right: 16,
+          child: MapFilterButton(
+            filter: _filter,
+            onChanged: (filter) => setState(() => _filter = filter),
+          ),
+        ),
+      ],
+    );
+  }
+
+  Widget? _buildWebMarker(TaskModel task) {
+    final tip = _map?.projectToScreen(task.latitude, task.longitude);
+    if (tip == null) return null;
+    return Positioned(
+      key: ValueKey(task.id),
+      left: tip.dx - 20,
+      top: tip.dy - 50,
+      child: MapPin(task: task, onTap: () => _previewTask(task)),
+    );
+  }
+}
+
+class _LoadingMap extends StatelessWidget {
+  const _LoadingMap();
+
+  @override
+  Widget build(BuildContext context) => Center(
+    child: Column(
+      mainAxisAlignment: MainAxisAlignment.center,
+      children: [
+        const CircularProgressIndicator(),
+        const SizedBox(height: 16),
+        Text(AppLocalizations.of(context).loadingMapForYourLocation),
+      ],
+    ),
+  );
+}
+
+class _MapFailed extends StatelessWidget {
+  const _MapFailed();
+
+  @override
+  Widget build(BuildContext context) {
+    final l = AppLocalizations.of(context);
+    final colors = Theme.of(context).colorScheme;
+    return Center(
+      child: Column(
+        mainAxisAlignment: MainAxisAlignment.center,
         children: [
-          Positioned.fill(
-            child: MapboxMapView(
-              initialLatitude: initialCamera.latitude,
-              initialLongitude: initialCamera.longitude,
-              initialZoom: initialCamera.zoom,
-              offlineBubble: region,
-              isOfflineMode: isOffline,
-              // Pass (filtered) tasks for mobile native markers
-              tasks: tasks != null ? _filteredMapTasks(tasks) : null,
-              onTaskMarkerTap: (task) => _showTaskPreview(context, task),
-              onCameraIdle: (cameraState) {
-                setState(() {});
-                context.read<MapBloc>().add(MapCameraMoved(cameraState));
-              },
-              onControllerReady: (controller) {
-                // Rebuild so the web marker overlay can project task positions
-                if (mounted && _webMapController != controller) {
-                  setState(() => _webMapController = controller);
-                }
-              },
-              onMobileControllerReady: (controller) {
-                _mobileMapController = controller;
-              },
+          const Icon(Icons.error_outline, size: 64, color: AppColors.error),
+          const SizedBox(height: 16),
+          Text(
+            l.mapLoadFailed,
+            style: const TextStyle(
+              fontSize: 16,
+              fontWeight: FontWeight.bold,
+              color: AppColors.error,
             ),
+            textAlign: TextAlign.center,
           ),
-          // Task markers overlay (web only - mobile uses native markers)
-          if (kIsWeb && tasks != null && tasks.isNotEmpty && _webMapController != null)
-            ..._filteredMapTasks(tasks).map((task) => _buildTaskMarker(task)),
-          // Current location button
-          Positioned(
-            top: 16,
-            left: 16,
-            child: Card(
-              color: surfaceColor.withValues(alpha: 0.95),
-              elevation: 4,
-              shape: RoundedRectangleBorder(
-                borderRadius: BorderRadius.circular(12),
-              ),
-              child: IconButton(
-                icon: Icon(Icons.my_location, color: Theme.of(context).colorScheme.primary),
-                tooltip: AppLocalizations.of(context).currentLocation,
-                onPressed: _goToCurrentLocation,
-              ),
+          const SizedBox(height: 32),
+          ElevatedButton.icon(
+            onPressed: () => context.read<MapBloc>().add(
+              const OfflineBubbleRefreshRequested(force: true),
             ),
-          ),
-          // Location search bar
-          Positioned(
-            top: 16,
-            left: 64,
-            right: 16,
-            child: _buildSearchBar(context),
-          ),
-          // Map filter FAB (sits above the global Create Task FAB)
-          Positioned(
-            bottom: 96,
-            right: 16,
-            child: Stack(
-              clipBehavior: Clip.none,
-              children: [
-                FloatingActionButton(
-                  heroTag: 'map_filter_fab',
-                  backgroundColor: (_filterStatus != null || _filterPriority != null)
-                      ? Theme.of(context).colorScheme.primary
-                      : surfaceColor,
-                  onPressed: () => _showMapFilterSheet(context),
-                  tooltip: AppLocalizations.of(context).filterMarkers,
-                  child: Icon(
-                    Icons.filter_list,
-                    color: (_filterStatus != null || _filterPriority != null)
-                        ? Theme.of(context).colorScheme.onPrimary
-                        : Theme.of(context).colorScheme.primary,
-                  ),
-                ),
-                if (_filterStatus != null || _filterPriority != null)
-                  Positioned(
-                    top: -4,
-                    right: -4,
-                    child: Container(
-                      width: 16,
-                      height: 16,
-                      decoration: const BoxDecoration(
-                        color: AppColors.error,
-                        shape: BoxShape.circle,
-                      ),
-                      child: Center(
-                        child: Text(
-                          '${(_filterStatus != null ? 1 : 0) + (_filterPriority != null ? 1 : 0)}',
-                          style: const TextStyle(color: Colors.white, fontSize: 10, fontWeight: FontWeight.bold),
-                        ),
-                      ),
-                    ),
-                  ),
-              ],
+            icon: const Icon(Icons.location_on),
+            label: Text(l.refreshOfflineRegion),
+            style: ElevatedButton.styleFrom(
+              backgroundColor: colors.primary,
+              foregroundColor: colors.onPrimary,
             ),
           ),
         ],
       ),
     );
   }
-
-  Color _markerColor(TaskModel task) {
-    if (task.status == TaskStatus.completed) return Colors.grey.shade400;
-    return AppColors.primary;
-  }
-
-  /// Apply active map filters to task list
-  List<TaskModel> _filteredMapTasks(List<TaskModel> tasks) {
-    return tasks.where((t) {
-      if (_filterStatus != null && t.status != _filterStatus) return false;
-      if (_filterPriority != null && t.priority != _filterPriority) return false;
-      return true;
-    }).toList();
-  }
-
-  /// Show task preview bottom sheet on marker tap
-  void _showTaskPreview(BuildContext ctx, TaskModel task) {
-    final currentUserId = ctx.read<AuthBloc>().state is AuthAuthenticated
-        ? (ctx.read<AuthBloc>().state as AuthAuthenticated).user.id
-        : '';
-    showModalBottomSheet(
-      context: ctx,
-      shape: const RoundedRectangleBorder(
-        borderRadius: BorderRadius.vertical(top: Radius.circular(20)),
-      ),
-      builder: (_) {
-        final color = _markerColor(task);
-        return Padding(
-          padding: const EdgeInsets.fromLTRB(20, 12, 20, 24),
-          child: Column(
-            mainAxisSize: MainAxisSize.min,
-            crossAxisAlignment: CrossAxisAlignment.start,
-            children: [
-              // Handle
-              Center(
-                child: Container(
-                  width: 40,
-                  height: 4,
-                  decoration: BoxDecoration(
-                    color: Colors.grey.shade300,
-                    borderRadius: BorderRadius.circular(2),
-                  ),
-                ),
-              ),
-              const SizedBox(height: 16),
-              // Title row
-              Row(
-                children: [
-                  Container(
-                    width: 12,
-                    height: 12,
-                    decoration: BoxDecoration(color: color, shape: BoxShape.circle),
-                  ),
-                  const SizedBox(width: 8),
-                  Expanded(
-                    child: Text(
-                      task.title,
-                      style: const TextStyle(fontSize: 18, fontWeight: FontWeight.bold),
-                    ),
-                  ),
-                ],
-              ),
-              const SizedBox(height: 10),
-              // Priority + status row
-              Row(
-                children: [
-                  PriorityStars(priority: task.priority, size: 16),
-                  const SizedBox(width: 12),
-                  Container(
-                    padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 3),
-                    decoration: BoxDecoration(
-                      color: color.withValues(alpha: 0.15),
-                      borderRadius: BorderRadius.circular(8),
-                    ),
-                    child: Text(
-                      AppLocalizations.of(context).taskStatusName(task.status),
-                      style: TextStyle(color: color, fontSize: 12, fontWeight: FontWeight.w600),
-                    ),
-                  ),
-                  const SizedBox(width: 8),
-                  Container(
-                    padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 3),
-                    decoration: BoxDecoration(
-                      color: Theme.of(context).colorScheme.primary.withValues(alpha: 0.1),
-                      borderRadius: BorderRadius.circular(8),
-                    ),
-                    child: Text(
-                      AppLocalizations.of(context).taskCategoryName(task.category),
-                      style: const TextStyle(fontSize: 12),
-                    ),
-                  ),
-                ],
-              ),
-              if (task.description != null && task.description!.isNotEmpty) ...[
-                const SizedBox(height: 8),
-                Text(
-                  task.description!.length > 100
-                      ? '${task.description!.substring(0, 100)}…'
-                      : task.description!,
-                  style: TextStyle(color: Colors.grey.shade600, fontSize: 13),
-                ),
-              ],
-              const SizedBox(height: 16),
-              // Actions
-              Row(
-                children: [
-                  Expanded(
-                    child: OutlinedButton(
-                      onPressed: () => Navigator.of(ctx).pop(),
-                      child: Text(AppLocalizations.of(context).close),
-                    ),
-                  ),
-                  const SizedBox(width: 12),
-                  Expanded(
-                    child: ElevatedButton(
-                      onPressed: () {
-                        Navigator.of(ctx).pop();
-                        Navigator.of(ctx).pushNamed(
-                          AppRouter.taskDetail,
-                          arguments: {'task': task, 'currentUserId': currentUserId},
-                        );
-                      },
-                      child: Text(AppLocalizations.of(context).openTask),
-                    ),
-                  ),
-                ],
-              ),
-            ],
-          ),
-        );
-      },
-    );
-  }
-
-  /// Show map filter sheet
-  void _showMapFilterSheet(BuildContext ctx) {
-    showModalBottomSheet(
-      context: ctx,
-      shape: const RoundedRectangleBorder(
-        borderRadius: BorderRadius.vertical(top: Radius.circular(20)),
-      ),
-      builder: (sheetCtx) => StatefulBuilder(
-        builder: (_, setSheetState) => Padding(
-          padding: const EdgeInsets.fromLTRB(20, 12, 20, 32),
-          child: Column(
-            mainAxisSize: MainAxisSize.min,
-            crossAxisAlignment: CrossAxisAlignment.start,
-            children: [
-              Center(
-                child: Container(
-                  width: 40, height: 4,
-                  decoration: BoxDecoration(color: Colors.grey.shade300, borderRadius: BorderRadius.circular(2)),
-                ),
-              ),
-              const SizedBox(height: 16),
-              Text(AppLocalizations.of(context).filterMapMarkers, style: const TextStyle(fontSize: 18, fontWeight: FontWeight.bold)),
-              const SizedBox(height: 16),
-              Text(AppLocalizations.of(context).statusLabel, style: const TextStyle(fontWeight: FontWeight.w600)),
-              const SizedBox(height: 8),
-              Wrap(
-                spacing: 8,
-                children: [
-                  FilterChip(
-                    label: Text(AppLocalizations.of(context).all),
-                    selected: _filterStatus == null,
-                    onSelected: (_) {
-                      setSheetState(() => _filterStatus = null);
-                      setState(() => _filterStatus = null);
-                    },
-                  ),
-                  ...TaskStatus.values.map((s) => FilterChip(
-                    label: Text(AppLocalizations.of(context).taskStatusName(s)),
-                    selected: _filterStatus == s,
-                    onSelected: (_) {
-                      final next = _filterStatus == s ? null : s;
-                      setSheetState(() => _filterStatus = next);
-                      setState(() => _filterStatus = next);
-                    },
-                  )),
-                ],
-              ),
-              const SizedBox(height: 16),
-              Text(AppLocalizations.of(context).priority, style: const TextStyle(fontWeight: FontWeight.w600)),
-              const SizedBox(height: 8),
-              Wrap(
-                spacing: 8,
-                children: [
-                  FilterChip(
-                    label: Text(AppLocalizations.of(context).all),
-                    selected: _filterPriority == null,
-                    onSelected: (_) {
-                      setSheetState(() => _filterPriority = null);
-                      setState(() => _filterPriority = null);
-                    },
-                  ),
-                  ...TaskPriority.values.map((p) => FilterChip(
-                    label: Text(AppLocalizations.of(context).taskPriorityName(p)),
-                    selected: _filterPriority == p,
-                    onSelected: (_) {
-                      final next = _filterPriority == p ? null : p;
-                      setSheetState(() => _filterPriority = next);
-                      setState(() => _filterPriority = next);
-                    },
-                  )),
-                ],
-              ),
-              const SizedBox(height: 16),
-              SizedBox(
-                width: double.infinity,
-                child: ElevatedButton(
-                  onPressed: () => Navigator.of(sheetCtx).pop(),
-                  child: Text(AppLocalizations.of(context).apply),
-                ),
-              ),
-            ],
-          ),
-        ),
-      ),
-    );
-  }
-
-  /// Build a task marker widget positioned on the map
-  Widget _buildTaskMarker(TaskModel task) {
-    if (_webMapController == null) return const SizedBox.shrink();
-
-    // Project task location to screen coordinates
-    final screenPos = _webMapController!.projectLatLonToScreen(
-      task.geoLocation.latitude,
-      task.geoLocation.longitude,
-    );
-
-    if (screenPos == null) return const SizedBox.shrink();
-
-    final color = _markerColor(task);
-    int starCount;
-    String priorityLabel;
-
-    if (task.status == TaskStatus.completed) {
-      priorityLabel = AppLocalizations.of(context).completed;
-      starCount = 0;
-    } else {
-      switch (task.priority) {
-        case TaskPriority.high:
-          priorityLabel = AppLocalizations.of(context).highPriority;
-          starCount = 3;
-          break;
-        case TaskPriority.medium:
-          priorityLabel = AppLocalizations.of(context).mediumPriority;
-          starCount = 2;
-          break;
-        case TaskPriority.low:
-          priorityLabel = AppLocalizations.of(context).lowPriority;
-          starCount = 1;
-          break;
-      }
-    }
-
-    return Positioned(
-      left: screenPos.dx - 20,
-      top: screenPos.dy - 50,
-      child: _MapPin(
-        task: task,
-        markerColor: color,
-        markerIcon: task.status == TaskStatus.completed ? Icons.check_circle : Icons.star,
-        priorityLabel: priorityLabel,
-        starCount: starCount,
-        onTap: () => _showTaskPreview(context, task),
-      ),
-    );
-  }
 }
-
-/// Custom map pin widget with hover effects and tooltip
-class _MapPin extends StatefulWidget {
-  final TaskModel task;
-  final Color markerColor;
-  final IconData markerIcon;
-  final String priorityLabel;
-  final int starCount;
-  final VoidCallback onTap;
-
-  const _MapPin({
-    required this.task,
-    required this.markerColor,
-    required this.markerIcon,
-    required this.priorityLabel,
-    required this.starCount,
-    required this.onTap,
-  });
-
-  @override
-  State<_MapPin> createState() => _MapPinState();
-}
-
-class _MapPinState extends State<_MapPin> with SingleTickerProviderStateMixin {
-  bool _isHovered = false;
-  late AnimationController _animationController;
-  late Animation<double> _scaleAnimation;
-
-  @override
-  void initState() {
-    super.initState();
-    _animationController = AnimationController(
-      duration: const Duration(milliseconds: 200),
-      vsync: this,
-    );
-    _scaleAnimation = Tween<double>(begin: 1.0, end: 1.2).animate(
-      CurvedAnimation(parent: _animationController, curve: Curves.easeOut),
-    );
-  }
-
-  @override
-  void dispose() {
-    _animationController.dispose();
-    super.dispose();
-  }
-
-  @override
-  Widget build(BuildContext context) {
-    return MouseRegion(
-      onEnter: (_) {
-        setState(() => _isHovered = true);
-        _animationController.forward();
-      },
-      onExit: (_) {
-        setState(() => _isHovered = false);
-        _animationController.reverse();
-      },
-      cursor: SystemMouseCursors.click,
-      child: GestureDetector(
-        onTap: widget.onTap,
-        child: Stack(
-          clipBehavior: Clip.none,
-          children: [
-            // Tooltip on hover
-            if (_isHovered)
-              Positioned(
-                bottom: 55,
-                left: -60,
-                child: Container(
-                  width: 160,
-                  padding: const EdgeInsets.all(8),
-                  decoration: BoxDecoration(
-                    color: Colors.white,
-                    borderRadius: BorderRadius.circular(8),
-                    boxShadow: [
-                      BoxShadow(
-                        color: Colors.black.withOpacity(0.3),
-                        blurRadius: 8,
-                        offset: const Offset(0, 2),
-                      ),
-                    ],
-                  ),
-                  child: Column(
-                    crossAxisAlignment: CrossAxisAlignment.start,
-                    mainAxisSize: MainAxisSize.min,
-                    children: [
-                      Text(
-                        widget.task.title,
-                        style: const TextStyle(
-                          fontWeight: FontWeight.bold,
-                          fontSize: 12,
-                          color: Colors.black87,
-                        ),
-                        maxLines: 2,
-                        overflow: TextOverflow.ellipsis,
-                      ),
-                      const SizedBox(height: 4),
-                      Text(
-                        'ID: ${widget.task.id.substring(widget.task.id.length - 8)}',
-                        style: TextStyle(
-                          fontSize: 10,
-                          color: Colors.grey[600],
-                          fontFamily: 'monospace',
-                        ),
-                      ),
-                      const SizedBox(height: 4),
-                      Container(
-                        padding: const EdgeInsets.symmetric(
-                          horizontal: 6,
-                          vertical: 2,
-                        ),
-                        decoration: BoxDecoration(
-                          color: widget.markerColor.withOpacity(0.2),
-                          borderRadius: BorderRadius.circular(4),
-                        ),
-                        child: Text(
-                          widget.priorityLabel,
-                          style: TextStyle(
-                            fontSize: 10,
-                            fontWeight: FontWeight.w600,
-                            color: widget.markerColor,
-                          ),
-                        ),
-                      ),
-                    ],
-                  ),
-                ),
-              ),
-            // Pin marker
-            AnimatedBuilder(
-              animation: _scaleAnimation,
-              builder: (context, child) {
-                return Transform.scale(
-                  scale: _scaleAnimation.value,
-                  child: child,
-                );
-              },
-              child: SizedBox(
-                width: 40,
-                height: 50,
-                child: CustomPaint(
-                  painter: _PinPainter(
-                    color: widget.markerColor,
-                    isHovered: _isHovered,
-                  ),
-                  child: Center(
-                    child: Padding(
-                      padding: const EdgeInsets.only(bottom: 12),
-                      child: widget.starCount > 0
-                          ? Text(
-                              '★' * widget.starCount,
-                              style: const TextStyle(
-                                color: Colors.white,
-                                fontSize: 10,
-                                fontWeight: FontWeight.bold,
-                                height: 1,
-                              ),
-                            )
-                          : Icon(
-                              widget.markerIcon,
-                              color: Colors.white,
-                              size: 18,
-                            ),
-                    ),
-                  ),
-                ),
-              ),
-            ),
-          ],
-        ),
-      ),
-    );
-  }
-}
-
-/// Custom painter for pin shape
-class _PinPainter extends CustomPainter {
-  final Color color;
-  final bool isHovered;
-
-  _PinPainter({required this.color, required this.isHovered});
-
-  @override
-  void paint(Canvas canvas, Size size) {
-    final paint = Paint()
-      ..color = color
-      ..style = PaintingStyle.fill;
-
-    final borderPaint = Paint()
-      ..color = Colors.white
-      ..style = PaintingStyle.stroke
-      ..strokeWidth = isHovered ? 3 : 2;
-
-    final shadowPaint = Paint()
-      ..color = Colors.black.withOpacity(0.3)
-      ..maskFilter = const MaskFilter.blur(BlurStyle.normal, 4);
-
-    final path = Path();
-    final radius = size.width / 2;
-    final center = Offset(size.width / 2, radius);
-
-    // Draw shadow
-    final shadowPath = Path();
-    shadowPath.addOval(Rect.fromCircle(center: center, radius: radius - 2));
-    shadowPath.moveTo(size.width / 2, size.height - 3);
-    shadowPath.lineTo(size.width / 2 - 5, radius * 1.6 - 3);
-    shadowPath.lineTo(size.width / 2 + 5, radius * 1.6 - 3);
-    shadowPath.close();
-    canvas.drawPath(shadowPath, shadowPaint);
-
-    // Draw circular top
-    path.addOval(Rect.fromCircle(center: center, radius: radius - 2));
-
-    // Draw pin point (triangle at bottom)
-    path.moveTo(size.width / 2, size.height);
-    path.lineTo(size.width / 2 - 6, radius * 1.6);
-    path.lineTo(size.width / 2 + 6, radius * 1.6);
-    path.close();
-
-    // Fill the pin
-    canvas.drawPath(path, paint);
-
-    // Draw border
-    canvas.drawPath(path, borderPaint);
-  }
-
-  @override
-  bool shouldRepaint(covariant _PinPainter oldDelegate) {
-    return oldDelegate.color != color || oldDelegate.isHovered != isHovered;
-  }
-}
-
-

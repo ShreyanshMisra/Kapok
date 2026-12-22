@@ -12,7 +12,6 @@ import '../../tasks/bloc/task_event.dart';
 import '../../tasks/bloc/task_state.dart';
 import '../../teams/bloc/team_bloc.dart';
 import '../../teams/bloc/team_event.dart';
-import '../../teams/bloc/team_state.dart';
 
 /// Analytics dashboard — task status and priority charts.
 class AnalyticsPage extends StatefulWidget {
@@ -31,7 +30,7 @@ class _AnalyticsPageState extends State<AnalyticsPage> {
       if (authState is AuthAuthenticated) {
         context.read<TeamBloc>().add(LoadUserTeams(userId: authState.user.id));
         final teamState = context.read<TeamBloc>().state;
-        if (teamState is TeamLoaded) {
+        if (teamState.teams.isNotEmpty) {
           final ids = teamState.teams.map((t) => t.id).toList();
           context.read<TaskBloc>().add(
             LoadTasksForUserTeamsRequested(
@@ -54,14 +53,16 @@ class _AnalyticsPageState extends State<AnalyticsPage> {
       ),
       body: BlocBuilder<TaskBloc, TaskState>(
         builder: (context, state) {
-          if (state is TaskLoading) {
+          if (state is TaskLoading && state.tasks.isEmpty) {
             return const Center(child: CircularProgressIndicator());
           }
-          final tasks = state is TasksLoaded ? state.tasks : <TaskModel>[];
+          final tasks = state.tasks;
           if (tasks.isEmpty) {
             return const Center(
-              child: Text('No tasks yet — create some to see analytics.',
-                  textAlign: TextAlign.center),
+              child: Text(
+                'No tasks yet — create some to see analytics.',
+                textAlign: TextAlign.center,
+              ),
             );
           }
           return ListView(
@@ -81,9 +82,15 @@ class _AnalyticsPageState extends State<AnalyticsPage> {
 
   Widget _buildStatusDonut(List<TaskModel> tasks) {
     final counts = {
-      TaskStatus.pending: tasks.where((t) => t.status == TaskStatus.pending).length,
-      TaskStatus.inProgress: tasks.where((t) => t.status == TaskStatus.inProgress).length,
-      TaskStatus.completed: tasks.where((t) => t.status == TaskStatus.completed).length,
+      TaskStatus.pending: tasks
+          .where((t) => t.status == TaskStatus.pending)
+          .length,
+      TaskStatus.inProgress: tasks
+          .where((t) => t.status == TaskStatus.inProgress)
+          .length,
+      TaskStatus.completed: tasks
+          .where((t) => t.status == TaskStatus.completed)
+          .length,
     };
     final colors = {
       TaskStatus.pending: Colors.grey.shade400,
@@ -93,13 +100,19 @@ class _AnalyticsPageState extends State<AnalyticsPage> {
 
     final sections = counts.entries
         .where((e) => e.value > 0)
-        .map((e) => PieChartSectionData(
-              value: e.value.toDouble(),
-              color: colors[e.key]!,
-              title: '${e.value}',
-              radius: 55,
-              titleStyle: const TextStyle(fontSize: 14, fontWeight: FontWeight.bold, color: Colors.white),
-            ))
+        .map(
+          (e) => PieChartSectionData(
+            value: e.value.toDouble(),
+            color: colors[e.key]!,
+            title: '${e.value}',
+            radius: 55,
+            titleStyle: const TextStyle(
+              fontSize: 14,
+              fontWeight: FontWeight.bold,
+              color: Colors.white,
+            ),
+          ),
+        )
         .toList();
 
     return Card(
@@ -108,7 +121,10 @@ class _AnalyticsPageState extends State<AnalyticsPage> {
         child: Column(
           crossAxisAlignment: CrossAxisAlignment.start,
           children: [
-            const Text('Status Distribution', style: TextStyle(fontSize: 16, fontWeight: FontWeight.bold)),
+            const Text(
+              'Status Distribution',
+              style: TextStyle(fontSize: 16, fontWeight: FontWeight.bold),
+            ),
             const SizedBox(height: 16),
             SizedBox(
               height: 200,
@@ -128,16 +144,28 @@ class _AnalyticsPageState extends State<AnalyticsPage> {
                     mainAxisAlignment: MainAxisAlignment.center,
                     crossAxisAlignment: CrossAxisAlignment.start,
                     children: counts.entries
-                        .map((e) => Padding(
-                              padding: const EdgeInsets.symmetric(vertical: 4),
-                              child: Row(
-                                children: [
-                                  Container(width: 12, height: 12, decoration: BoxDecoration(color: colors[e.key], shape: BoxShape.circle)),
-                                  const SizedBox(width: 6),
-                                  Text(e.key.displayName, style: const TextStyle(fontSize: 13)),
-                                ],
-                              ),
-                            ))
+                        .map(
+                          (e) => Padding(
+                            padding: const EdgeInsets.symmetric(vertical: 4),
+                            child: Row(
+                              children: [
+                                Container(
+                                  width: 12,
+                                  height: 12,
+                                  decoration: BoxDecoration(
+                                    color: colors[e.key],
+                                    shape: BoxShape.circle,
+                                  ),
+                                ),
+                                const SizedBox(width: 6),
+                                Text(
+                                  e.key.displayName,
+                                  style: const TextStyle(fontSize: 13),
+                                ),
+                              ],
+                            ),
+                          ),
+                        )
                         .toList(),
                   ),
                 ],
@@ -153,9 +181,15 @@ class _AnalyticsPageState extends State<AnalyticsPage> {
 
   Widget _buildPriorityBars(List<TaskModel> tasks) {
     final counts = {
-      TaskPriority.high: tasks.where((t) => t.priority == TaskPriority.high).length,
-      TaskPriority.medium: tasks.where((t) => t.priority == TaskPriority.medium).length,
-      TaskPriority.low: tasks.where((t) => t.priority == TaskPriority.low).length,
+      TaskPriority.high: tasks
+          .where((t) => t.priority == TaskPriority.high)
+          .length,
+      TaskPriority.medium: tasks
+          .where((t) => t.priority == TaskPriority.medium)
+          .length,
+      TaskPriority.low: tasks
+          .where((t) => t.priority == TaskPriority.low)
+          .length,
     };
     final colors = {
       TaskPriority.high: const Color(0xFFE53935),
@@ -186,7 +220,10 @@ class _AnalyticsPageState extends State<AnalyticsPage> {
         child: Column(
           crossAxisAlignment: CrossAxisAlignment.start,
           children: [
-            const Text('Tasks by Priority', style: TextStyle(fontSize: 16, fontWeight: FontWeight.bold)),
+            const Text(
+              'Tasks by Priority',
+              style: TextStyle(fontSize: 16, fontWeight: FontWeight.bold),
+            ),
             const SizedBox(height: 16),
             SizedBox(
               height: 180,
@@ -196,19 +233,33 @@ class _AnalyticsPageState extends State<AnalyticsPage> {
                   barGroups: groups,
                   titlesData: FlTitlesData(
                     leftTitles: AxisTitles(
-                      sideTitles: SideTitles(showTitles: true, reservedSize: 28, getTitlesWidget: (v, _) => Text('${v.toInt()}', style: const TextStyle(fontSize: 10))),
+                      sideTitles: SideTitles(
+                        showTitles: true,
+                        reservedSize: 28,
+                        getTitlesWidget: (v, _) => Text(
+                          '${v.toInt()}',
+                          style: const TextStyle(fontSize: 10),
+                        ),
+                      ),
                     ),
                     bottomTitles: AxisTitles(
                       sideTitles: SideTitles(
                         showTitles: true,
                         getTitlesWidget: (v, _) {
                           final labels = ['High', 'Medium', 'Low'];
-                          return Text(labels[v.toInt()], style: const TextStyle(fontSize: 11));
+                          return Text(
+                            labels[v.toInt()],
+                            style: const TextStyle(fontSize: 11),
+                          );
                         },
                       ),
                     ),
-                    rightTitles: const AxisTitles(sideTitles: SideTitles(showTitles: false)),
-                    topTitles: const AxisTitles(sideTitles: SideTitles(showTitles: false)),
+                    rightTitles: const AxisTitles(
+                      sideTitles: SideTitles(showTitles: false),
+                    ),
+                    topTitles: const AxisTitles(
+                      sideTitles: SideTitles(showTitles: false),
+                    ),
                   ),
                   gridData: const FlGridData(show: true),
                   borderData: FlBorderData(show: false),

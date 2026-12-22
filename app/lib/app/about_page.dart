@@ -1,10 +1,7 @@
 import 'package:flutter/material.dart';
-import 'package:flutter_bloc/flutter_bloc.dart';
 import '../core/localization/app_localizations.dart';
-import '../core/services/first_login_service.dart';
 import '../core/widgets/kapok_logo.dart';
-import '../features/auth/bloc/auth_bloc.dart';
-import '../features/auth/bloc/auth_state.dart';
+import 'router.dart';
 
 /// About page with information about Kapok and A Fair Resolution, LLC
 class AboutPage extends StatelessWidget {
@@ -100,14 +97,9 @@ class AboutPage extends StatelessWidget {
                 width: double.infinity,
                 child: ElevatedButton.icon(
                   onPressed: () {
-                    final authState = context.read<AuthBloc>().state;
-                    if (authState is AuthAuthenticated) {
-                      FirstLoginService.instance.markLoggedIn(authState.user.id);
-                    }
-                    Navigator.of(context).pushNamedAndRemoveUntil(
-                      '/home',
-                      (route) => false,
-                    );
+                    Navigator.of(
+                      context,
+                    ).pushNamedAndRemoveUntil(AppRouter.home, (route) => false);
                   },
                   icon: const Icon(Icons.arrow_forward),
                   label: Text(
@@ -138,7 +130,7 @@ class AboutPage extends StatelessWidget {
   Widget _buildAcknowledgementsButton(BuildContext context) {
     final theme = Theme.of(context);
     return Material(
-      color: theme.colorScheme.primary.withOpacity(0.06),
+      color: theme.colorScheme.primary.withValues(alpha: 0.06),
       borderRadius: BorderRadius.circular(12),
       child: InkWell(
         borderRadius: BorderRadius.circular(12),
@@ -152,7 +144,7 @@ class AboutPage extends StatelessWidget {
               Container(
                 padding: const EdgeInsets.all(8),
                 decoration: BoxDecoration(
-                  color: theme.colorScheme.primary.withOpacity(0.1),
+                  color: theme.colorScheme.primary.withValues(alpha: 0.1),
                   borderRadius: BorderRadius.circular(8),
                 ),
                 child: Icon(
@@ -177,7 +169,9 @@ class AboutPage extends StatelessWidget {
                     Text(
                       AppLocalizations.of(context).acknowledgementsSubtitle,
                       style: theme.textTheme.bodyMedium?.copyWith(
-                        color: theme.colorScheme.onSurface.withOpacity(0.7),
+                        color: theme.colorScheme.onSurface.withValues(
+                          alpha: 0.7,
+                        ),
                       ),
                     ),
                   ],
@@ -185,7 +179,7 @@ class AboutPage extends StatelessWidget {
               ),
               Icon(
                 Icons.chevron_right,
-                color: theme.colorScheme.onSurface.withOpacity(0.6),
+                color: theme.colorScheme.onSurface.withValues(alpha: 0.6),
               ),
             ],
           ),
@@ -202,7 +196,9 @@ class AboutPage extends StatelessWidget {
           Text(
             '${AppLocalizations.of(context).appVersionLabel} ${AppLocalizations.of(context).appVersion}',
             style: Theme.of(context).textTheme.bodyMedium?.copyWith(
-              color: Theme.of(context).colorScheme.onSurface.withOpacity(0.7),
+              color: Theme.of(
+                context,
+              ).colorScheme.onSurface.withValues(alpha: 0.7),
               fontWeight: FontWeight.w500,
             ),
           ),
@@ -210,7 +206,9 @@ class AboutPage extends StatelessWidget {
           Text(
             AppLocalizations.of(context).builtWithLove,
             style: Theme.of(context).textTheme.bodyMedium?.copyWith(
-              color: Theme.of(context).colorScheme.onSurface.withOpacity(0.7),
+              color: Theme.of(
+                context,
+              ).colorScheme.onSurface.withValues(alpha: 0.7),
             ),
           ),
         ],
@@ -234,7 +232,9 @@ class AboutPage extends StatelessWidget {
             Container(
               padding: const EdgeInsets.all(8),
               decoration: BoxDecoration(
-                color: Theme.of(context).colorScheme.primary.withOpacity(0.1),
+                color: Theme.of(
+                  context,
+                ).colorScheme.primary.withValues(alpha: 0.1),
                 borderRadius: BorderRadius.circular(8),
               ),
               child: Icon(
@@ -313,7 +313,9 @@ class AboutPage extends StatelessWidget {
             Container(
               padding: const EdgeInsets.all(8),
               decoration: BoxDecoration(
-                color: Theme.of(context).colorScheme.primary.withOpacity(0.1),
+                color: Theme.of(
+                  context,
+                ).colorScheme.primary.withValues(alpha: 0.1),
                 borderRadius: BorderRadius.circular(8),
               ),
               child: Icon(

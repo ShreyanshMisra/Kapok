@@ -41,9 +41,7 @@ class AppTheme {
       cardTheme: CardThemeData(
         color: AppColors.card,
         elevation: 2,
-        shape: RoundedRectangleBorder(
-          borderRadius: BorderRadius.circular(12),
-        ),
+        shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(12)),
       ),
       inputDecorationTheme: InputDecorationTheme(
         filled: true,
@@ -93,9 +91,7 @@ class AppTheme {
         style: TextButton.styleFrom(
           foregroundColor: AppColors.primary,
           padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 12),
-          shape: RoundedRectangleBorder(
-            borderRadius: BorderRadius.circular(8),
-          ),
+          shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(8)),
         ),
       ),
       bottomNavigationBarTheme: const BottomNavigationBarThemeData(
@@ -125,16 +121,12 @@ class AppTheme {
         labelMedium: TextStyle(color: AppColors.textPrimary),
         labelSmall: TextStyle(color: AppColors.textSecondary),
       ),
-      iconTheme: const IconThemeData(
-        color: AppColors.textPrimary,
-      ),
+      iconTheme: const IconThemeData(color: AppColors.textPrimary),
       floatingActionButtonTheme: FloatingActionButtonThemeData(
         backgroundColor: AppColors.primary,
         foregroundColor: AppColors.surface,
       ),
-      drawerTheme: const DrawerThemeData(
-        backgroundColor: AppColors.surface,
-      ),
+      drawerTheme: const DrawerThemeData(backgroundColor: AppColors.surface),
       listTileTheme: const ListTileThemeData(
         textColor: AppColors.textPrimary,
         iconColor: AppColors.textPrimary,
@@ -188,9 +180,7 @@ class AppTheme {
       cardTheme: CardThemeData(
         color: const Color(0xFF1E1E1E),
         elevation: 2,
-        shape: RoundedRectangleBorder(
-          borderRadius: BorderRadius.circular(12),
-        ),
+        shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(12)),
       ),
       inputDecorationTheme: InputDecorationTheme(
         filled: true,
@@ -205,7 +195,10 @@ class AppTheme {
         ),
         focusedBorder: OutlineInputBorder(
           borderRadius: BorderRadius.circular(12),
-          borderSide: const BorderSide(color: AppColors.primaryOnDark, width: 2),
+          borderSide: const BorderSide(
+            color: AppColors.primaryOnDark,
+            width: 2,
+          ),
         ),
         errorBorder: OutlineInputBorder(
           borderRadius: BorderRadius.circular(12),
@@ -243,9 +236,7 @@ class AppTheme {
         style: TextButton.styleFrom(
           foregroundColor: AppColors.primaryOnDark,
           padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 12),
-          shape: RoundedRectangleBorder(
-            borderRadius: BorderRadius.circular(8),
-          ),
+          shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(8)),
         ),
       ),
       bottomNavigationBarTheme: BottomNavigationBarThemeData(
@@ -275,16 +266,12 @@ class AppTheme {
         labelMedium: TextStyle(color: Color(0xFFE0E0E0)),
         labelSmall: TextStyle(color: Color(0xFF9E9E9E)),
       ),
-      iconTheme: const IconThemeData(
-        color: Color(0xFFE0E0E0),
-      ),
+      iconTheme: const IconThemeData(color: Color(0xFFE0E0E0)),
       floatingActionButtonTheme: FloatingActionButtonThemeData(
         backgroundColor: AppColors.primaryOnDark,
         foregroundColor: AppColors.primaryDark,
       ),
-      drawerTheme: const DrawerThemeData(
-        backgroundColor: Color(0xFF1E1E1E),
-      ),
+      drawerTheme: const DrawerThemeData(backgroundColor: Color(0xFF1E1E1E)),
       listTileTheme: const ListTileThemeData(
         textColor: Color(0xFFE0E0E0),
         iconColor: Color(0xFFE0E0E0),
@@ -301,4 +288,3 @@ class AppTheme {
     );
   }
 }
-

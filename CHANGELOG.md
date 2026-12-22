@@ -10,6 +10,41 @@ of truth; update it in the same PR as the changelog entry.
 
 ## [Unreleased]
 
+### Production readiness — build 1.0.0+5
+
+The Firestore rules for this build went live on 2026-12-22. Older builds keep working, except that choosing Admin at sign-up fails.
+
+**Offline**
+- Changes made offline survive an app restart. Before, they were silently lost.
+- Changes the server refuses are kept. A banner offers Retry and Discard.
+- Later changes wait for earlier ones, so an old edit can't overwrite a new one.
+- Offline maps on iOS and Android use Mapbox's own storage. The earlier download never reached the map. **Not yet tested on a device.**
+- Joining, leaving, removing members, changing roles and deleting teams need a connection. They could go wrong when replayed late.
+
+**Security and privacy**
+- Nobody can make themselves an admin, and sign-up no longer offers it. Leaders removing a member can only touch that team on the member's profile.
+- Account deletion also removes `mapSnapshots`, and works for accounts with many tasks.
+- Signing out deletes downloaded maps. Clear Cache keeps unsent changes.
+- Emails are no longer logged. Map areas are no longer uploaded.
+- Test account details moved out of the docs.
+
+**Fixed**
+- Admins can create tasks, and see all teams (the query needed an index that was never deployed).
+- People in several teams appear in each team's member list. Existing accounts were updated on 2026-12-22.
+- Editing an In Progress task no longer resets it to Pending, and a task can be unassigned.
+- Errors no longer look like success when a save fails. Forms keep what was typed.
+- A failed sign-up no longer leaves an account that blocks the email address.
+- Task details show the assignee's name instead of an ID.
+- Error messages and dates are translated. Missing pages show a message instead of crashing.
+- The Location Services switch in Settings works. It did nothing before.
+- If startup fails, the app offers a retry instead of a blank screen.
+
+**Under the hood**
+- Dependencies are passed through constructors, translations use ARB files, and large pages are split up.
+- Removed unused code and four packages: `firebase_storage`, `provider`, `hive` and `path_provider` (Hive is still used through `hive_flutter`).
+- `tool/demo_main.dart` runs the app without Firebase.
+- CI fails on formatting and analyzer messages, and runs the rules tests.
+
 ### Alpha feedback fixes — build 1.0.0+4
 
 - **Dark mode:** blue text, icons and accents use a light blue that's readable on dark backgrounds. All filled buttons and the + button share one light-blue style; snackbars use a brighter blue. Light mode is unchanged.
@@ -64,7 +99,6 @@ of truth; update it in the same PR as the changelog entry.
 - **About:** copyright year 2006 → 2026.
 - **Fixes:** `ConnectivityResult` switch made forward-compatible (new `satellite` value broke compilation); stale `map_bloc_test` expectations + hanging tearDown; removed inaccurate "end-to-end encrypted" claim from About.
 - **CI:** pinned Flutter 3.35.4, creates `.env` from template, format check is advisory.
-
 
 ### Added
 

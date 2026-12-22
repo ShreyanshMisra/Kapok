@@ -1,42 +1,33 @@
-import 'package:flutter/material.dart';
+import 'dart:ui' show Offset, VoidCallback;
 
-import '../../../data/models/offline_map_region_model.dart';
+import 'package:flutter/widgets.dart' show SizedBox, Widget;
+
 import '../models/map_camera_state.dart';
+import '../models/map_controller.dart';
 
-/// Fallback controller used on non-web targets (no-op).
-class MapboxWebController {
-  final String accessToken;
-  final String styleUri;
-
-  MapboxWebController._({required this.accessToken, required this.styleUri});
-
-  factory MapboxWebController.create({
+/// Stands in for the web controller in mobile builds, which never use it.
+class MapboxWebController implements MapController {
+  MapboxWebController({
     required String accessToken,
     required String styleUri,
-  }) {
-    return MapboxWebController._(accessToken: accessToken, styleUri: styleUri);
-  }
+    required MapCameraState initialCamera,
+    required bool interactive,
+  });
 
-  MapCameraState? initialCamera;
-  OfflineMapRegion? offlineBubble;
-  bool isOfflineMode = false;
-  bool interactive = true;
-  void Function(MapCameraState state)? onCameraIdle;
+  void Function(MapCameraState camera)? onCameraIdle;
   VoidCallback? onMapReady;
-  void Function(double latitude, double longitude)? onDoubleClick;
   void Function(double latitude, double longitude)? onTap;
 
-  Widget buildView() {
-    return const SizedBox.shrink();
-  }
+  Widget buildView() => const SizedBox.shrink();
 
-  void setCenter(double lat, double lon, {double? zoom}) {}
+  @override
+  void setCenter(double latitude, double longitude, {double? zoom}) {}
 
-  void flyTo(double lat, double lon, double zoom) {}
+  @override
+  void flyTo(double latitude, double longitude, double zoom) {}
+
+  @override
+  Offset? projectToScreen(double latitude, double longitude) => null;
 
   void dispose() {}
-
-  MapCameraState? getCurrentCamera() => null;
-
-  Offset? projectLatLonToScreen(double lat, double lon) => null;
 }

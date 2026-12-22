@@ -1,58 +1,24 @@
 # Handoff Documentation
 
-_Last verified against the codebase: 2026-10-24 (version `1.0.0+2`)._
+How to publish Kapok to the App Store and Google Play. The plan is **iOS first, Android after**.
 
-## Overview
+- New to the project? Start with the [quickstart](../HANDOFF_QUICKSTART.md).
+- What is done and what is left: [store readiness](15_store_readiness_evaluation.md), the only place release status is kept.
+- What the business owner has to do: [client guide](16_client_store_submission_guide.md).
 
-This document covers publishing Kapok to the Apple App Store and Google Play Store, the current pre-publication status, and the test accounts. The plan is **iOS first, Android after**. For the client-side business steps (D-U-N-S, developer accounts, legal), see `16_client_store_submission_guide.md`. For the detailed technical review, see `15_store_readiness_evaluation.md`.
+## Test accounts
 
-## Test Accounts
+Test accounts are **not** listed here, because this repository is public. Get them from the project lead through a password manager.
 
-These hit the **production** Firebase project (`build-kapok`). Delete any data you create while testing.
-
-### Teams
-
-| Team Name | Join Code |
-|-----------|-----------|
-| Team Testing A | `9BK2UP` |
-| Team Testing B | `YYOMTM` |
-
-### User Accounts
-
-| Role | Email | Password |
-|------|-------|----------|
-| Team Member | `user@test.com` | `test123` |
-| Team Leader | `leader@test.com` | `test123` |
-| Admin | `admin@test.com` | `test123` |
+For UI work you don't need an account. Use the demo backend (`12_development_notes.md`).
 
 ### Accounts for App Review
 
-Create **dedicated** reviewer accounts instead of sharing the ones above. Apple and Google reviewers test account deletion, and deletion is refused for leaders of active teams. Give reviewers a **Team Member** account that belongs to a test team (so the app has data to show) and explain the leader restriction in the review notes.
+Create separate accounts for the reviewers. They test account deletion, which is refused for leaders of active teams, so give them a **Team Member** in a test team that has some tasks. Explain the leader rule in the review notes, and enter the password only in App Store Connect and Play Console.
 
 ---
 
-## Pre-Publication Status
-
-| Item | Status | Notes |
-|------|--------|-------|
-| App identifiers | Done | `com.afairresolution.kapok` on iOS and Android |
-| App icon | Done | Source `app/assets/images/kapok_icon.png`; iOS 1024px icon has no alpha |
-| Splash screen | Done | iOS `LaunchScreen.storyboard`; Android via `flutter_native_splash` |
-| iOS signing | Done | Automatic signing, team `9M48UX3QW7`; build 1.0.0+2 uploaded |
-| iOS privacy manifest | Done | `ios/Runner/PrivacyInfo.xcprivacy` |
-| iOS device family | Done | **iPhone only** (no iPad screenshots needed) |
-| Location permission text | Done | `NSLocationWhenInUseUsageDescription` (+ `AlwaysAndWhenInUse`, required by the location plugin) |
-| Export compliance | Done | `ITSAppUsesNonExemptEncryption = false` |
-| In-app account deletion | Done | Profile → Settings → Delete Account |
-| Works with location denied | Done | Map falls back to a default center |
-| Privacy Policy / Terms text | Draft | In-app text in `lib/core/constants/`, contact kapok@afairresolution.com, **pending legal review** |
-| Privacy Policy / Terms **URL** | **Needed** | Both stores require a public URL; host the same text |
-| Support URL / email | Partly | Email is `kapok@afairresolution.com`; App Store also needs a support **URL** |
-| Firestore rules deploy | **Needed** | Repo has a new `mapSnapshots` rule; diff vs. live first (`12_development_notes.md`) |
-| Android release signing | **Deferred** | `android/key.properties` + upload keystore not created yet (after iOS) |
-| Store listing content | **Needed** | Screenshots, descriptions, privacy/data-safety forms, ratings |
-
-### Content to Prepare
+## Content to prepare
 
 1. App description (short and long)
 2. iPhone screenshots (6.9"/6.7" class) and Android phone screenshots
@@ -76,7 +42,7 @@ Create **dedicated** reviewer accounts instead of sharing the ones above. Apple 
 - **Signing**: automatic, team `9M48UX3QW7`
 - **Deployment target**: iOS 15.0 (Podfile and project agree)
 - **Device family**: iPhone only (`TARGETED_DEVICE_FAMILY = 1`). This is only easy to change before the first public release; Apple doesn't allow removing iPad support from a released app.
-- **Version**: `pubspec.yaml` `version: 1.0.0+2`. Bump the build number (`+3`, …) for every upload.
+- **Version**: `version:` in `pubspec.yaml`. Raise the build number for every upload.
 
 ### Build and Upload
 
@@ -124,7 +90,7 @@ Then upload `build/ios/ipa/*.ipa` with Transporter or Xcode's Organizer, or arch
   keytool -genkey -v -keystore ~/keys/kapok-upload.jks -keyalg RSA -keysize 2048 -validity 10000 -alias upload
   ```
 
-  Without this file, release builds are signed with the **debug** key (Play rejects them) and maps won't load.
+  The release build stops if this file or the Mapbox token is missing.
 
 ### Build and Upload
 
@@ -152,7 +118,7 @@ Output: `build/app/outputs/bundle/release/app-release.aab`. Upload it to an **in
 
 1. Restrict the iOS/Android API keys to the app's bundle ID / package + signing SHA in Google Cloud Console
 2. Consider App Check
-3. Deploy the reviewed Firestore rules (diff against live first)
+3. Deploy the reviewed Firestore rules **before** the app build that needs them (`12_development_notes.md`)
 4. Crashlytics is active on iOS/Android
 
 ### Mapbox

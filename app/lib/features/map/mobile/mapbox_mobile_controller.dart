@@ -1,13 +1,19 @@
+// The replacements for the deprecated Mapbox calls below (tapEvents, viewport,
+// addInteraction) order taps differently, so switching needs testing on a
+// device.
+// ignore_for_file: deprecated_member_use
+
 import 'dart:async';
 import 'dart:typed_data';
 import 'dart:ui' as ui;
 import 'package:flutter/material.dart';
 import 'package:mapbox_maps_flutter/mapbox_maps_flutter.dart';
 
-import '../../../data/models/offline_map_region_model.dart';
 import '../../../core/constants/app_colors.dart';
 import '../../../data/models/task_model.dart';
+import '../../../core/utils/logger.dart';
 import '../models/map_camera_state.dart';
+import '../models/map_controller.dart';
 
 /// Marker icon names for different priorities/states
 class _MarkerIcons {
@@ -18,37 +24,23 @@ class _MarkerIcons {
 }
 
 /// Mobile-specific controller that uses the native Mapbox Maps SDK.
-class MapboxMobileController {
-  MapboxMobileController._({
+class MapboxMobileController implements MapController {
+  MapboxMobileController({
     required this.accessToken,
     required this.styleUri,
+    required this.initialCamera,
+    required this.interactive,
   });
-
-  factory MapboxMobileController.create({
-    required String accessToken,
-    required String styleUri,
-  }) {
-    return MapboxMobileController._(accessToken: accessToken, styleUri: styleUri);
-  }
 
   final String accessToken;
   final String styleUri;
+  final MapCameraState initialCamera;
+  final bool interactive;
 
-  MapCameraState? initialCamera;
-  OfflineMapRegion? offlineBubble;
-  bool isOfflineMode = false;
-  bool _interactive = true;
-  void Function(MapCameraState state)? onCameraIdle;
+  void Function(MapCameraState camera)? onCameraIdle;
   VoidCallback? onMapReady;
-  void Function(double latitude, double longitude)? onDoubleClick;
   void Function(double latitude, double longitude)? onTap;
   void Function(TaskModel task)? onTaskMarkerTap;
-
-  bool get interactive => _interactive;
-  set interactive(bool value) {
-    _interactive = value;
-    _updateInteractionSettings();
-  }
 
   MapboxMap? _mapboxMap;
   PointAnnotationManager? _taskAnnotationManager;
@@ -56,8 +48,9 @@ class MapboxMobileController {
   bool _annotationListenerAdded = false;
   bool _markerImagesRegistered = false;
 
-  // User location tracking
-  StreamSubscription<void>? _locationSubscription;
+  /// The last marker update. Updates run one after another, since two at once
+  /// would leave duplicate markers.
+  Future<void> _markerUpdate = Future.value();
 
   static const Color _activeMarkerColor = AppColors.primary;
   static const Color _completedColor = Color(0xFF808080);
@@ -72,24 +65,26 @@ class MapboxMobileController {
     if (_mapboxMap == null) return;
 
     // Set up camera idle listener
-    _mapboxMap!.setCamera(CameraOptions(
-      center: Point(
-        coordinates: Position(
-          initialCamera?.longitude ?? 0,
-          initialCamera?.latitude ?? 0,
+    _mapboxMap!.setCamera(
+      CameraOptions(
+        center: Point(
+          coordinates: Position(
+            initialCamera.longitude,
+            initialCamera.latitude,
+          ),
         ),
+        zoom: initialCamera.zoom,
       ),
-      zoom: initialCamera?.zoom ?? 2,
-    ));
+    );
 
-    // Enable user location display
-    await _enableUserLocationDisplay();
+    await _updateUserLocationDisplay();
 
     // Register custom marker images for task pins
     await _registerMarkerImages();
 
     // Create annotation manager for task markers
-    _taskAnnotationManager = await _mapboxMap!.annotations.createPointAnnotationManager();
+    _taskAnnotationManager = await _mapboxMap!.annotations
+        .createPointAnnotationManager();
 
     // Set up tap listener for annotations ONCE during initialization
     // The listener references _taskAnnotationMap which is updated when markers change
@@ -110,20 +105,29 @@ class MapboxMobileController {
     onMapReady?.call();
   }
 
-  Future<void> _enableUserLocationDisplay() async {
+  bool _showsUserLocation = true;
+
+  /// Shows or hides the user's position on the map.
+  Future<void> setShowsUserLocation(bool value) async {
+    _showsUserLocation = value;
+    await _updateUserLocationDisplay();
+  }
+
+  Future<void> _updateUserLocationDisplay() async {
     if (_mapboxMap == null) return;
 
     try {
-      // Enable location component with pulsing indicator
-      await _mapboxMap!.location.updateSettings(LocationComponentSettings(
-        enabled: true,
-        pulsingEnabled: true,
-        pulsingColor: 0xFF4285F4, // Google Blue color
-        showAccuracyRing: true,
-        puckBearingEnabled: true,
-      ));
+      await _mapboxMap!.location.updateSettings(
+        LocationComponentSettings(
+          enabled: _showsUserLocation,
+          pulsingEnabled: _showsUserLocation,
+          pulsingColor: 0xFF4285F4, // Google Blue color
+          showAccuracyRing: _showsUserLocation,
+          puckBearingEnabled: _showsUserLocation,
+        ),
+      );
     } catch (e) {
-      debugPrint('Error enabling user location display: $e');
+      Logger.map('Error updating user location display', error: e);
     }
   }
 
@@ -133,31 +137,55 @@ class MapboxMobileController {
 
     try {
       // Create and register marker images for each priority with star counts
-      await _addMarkerImage(_MarkerIcons.high, _activeMarkerColor, Icons.star, starCount: 3);
-      await _addMarkerImage(_MarkerIcons.medium, _activeMarkerColor, Icons.star, starCount: 2);
-      await _addMarkerImage(_MarkerIcons.low, _activeMarkerColor, Icons.star, starCount: 1);
-      await _addMarkerImage(_MarkerIcons.completed, _completedColor, Icons.check_circle, starCount: 0);
-      
+      await _addMarkerImage(
+        _MarkerIcons.high,
+        _activeMarkerColor,
+        Icons.star,
+        starCount: 3,
+      );
+      await _addMarkerImage(
+        _MarkerIcons.medium,
+        _activeMarkerColor,
+        Icons.star,
+        starCount: 2,
+      );
+      await _addMarkerImage(
+        _MarkerIcons.low,
+        _activeMarkerColor,
+        Icons.star,
+        starCount: 1,
+      );
+      await _addMarkerImage(
+        _MarkerIcons.completed,
+        _completedColor,
+        Icons.check_circle,
+        starCount: 0,
+      );
+
       _markerImagesRegistered = true;
-      debugPrint('Marker images registered successfully');
     } catch (e) {
-      debugPrint('Error registering marker images: $e');
+      Logger.map('Error registering marker images', error: e);
     }
   }
 
   /// Create a marker image with the specified color and icon, then add it to the map
-  Future<void> _addMarkerImage(String name, Color color, IconData icon, {int starCount = 0}) async {
+  Future<void> _addMarkerImage(
+    String name,
+    Color color,
+    IconData icon, {
+    int starCount = 0,
+  }) async {
     if (_mapboxMap == null) return;
 
     try {
-      final imageData = await _createMarkerImageData(color, icon, starCount: starCount);
+      final imageData = await _createMarkerImageData(
+        color,
+        icon,
+        starCount: starCount,
+      );
       if (imageData != null) {
         // Add image to map style using MbxImage
-        final mbxImage = MbxImage(
-          width: 64,
-          height: 80,
-          data: imageData,
-        );
+        final mbxImage = MbxImage(width: 64, height: 80, data: imageData);
         await _mapboxMap!.style.addStyleImage(
           name,
           2.0, // pixel ratio for retina displays
@@ -169,34 +197,38 @@ class MapboxMobileController {
         );
       }
     } catch (e) {
-      debugPrint('Error adding marker image $name: $e');
+      Logger.map('Error adding marker image $name', error: e);
     }
   }
 
   /// Create marker image data as bytes
-  Future<Uint8List?> _createMarkerImageData(Color color, IconData icon, {int starCount = 0}) async {
+  Future<Uint8List?> _createMarkerImageData(
+    Color color,
+    IconData icon, {
+    int starCount = 0,
+  }) async {
     try {
       // Create a picture recorder to draw the marker
       final recorder = ui.PictureRecorder();
       final canvas = Canvas(recorder);
-      
+
       const width = 64.0;
       const height = 80.0;
       const pinRadius = 28.0;
       const pinCenterY = 28.0;
-      
+
       // Draw shadow
       final shadowPaint = Paint()
-        ..color = Colors.black.withOpacity(0.3)
+        ..color = Colors.black.withValues(alpha: 0.3)
         ..maskFilter = const MaskFilter.blur(BlurStyle.normal, 4);
-      
+
       // Shadow for circle
       canvas.drawCircle(
         const Offset(width / 2 + 2, pinCenterY + 2),
         pinRadius - 2,
         shadowPaint,
       );
-      
+
       // Shadow for pin point
       final shadowPath = Path()
         ..moveTo(width / 2 + 2, height - 2)
@@ -204,18 +236,18 @@ class MapboxMobileController {
         ..lineTo(width / 2 + 8 + 2, pinCenterY + pinRadius * 0.7 + 2)
         ..close();
       canvas.drawPath(shadowPath, shadowPaint);
-      
+
       // Draw white border/background
       final borderPaint = Paint()
         ..color = Colors.white
         ..style = PaintingStyle.fill;
-      
+
       canvas.drawCircle(
         const Offset(width / 2, pinCenterY),
         pinRadius,
         borderPaint,
       );
-      
+
       // Draw pin point with white background
       final pinPath = Path()
         ..moveTo(width / 2, height - 4)
@@ -223,18 +255,18 @@ class MapboxMobileController {
         ..lineTo(width / 2 + 10, pinCenterY + pinRadius * 0.7)
         ..close();
       canvas.drawPath(pinPath, borderPaint);
-      
+
       // Draw colored circle
       final colorPaint = Paint()
         ..color = color
         ..style = PaintingStyle.fill;
-      
+
       canvas.drawCircle(
         const Offset(width / 2, pinCenterY),
         pinRadius - 3,
         colorPaint,
       );
-      
+
       // Draw colored pin point
       final colorPinPath = Path()
         ..moveTo(width / 2, height - 7)
@@ -242,7 +274,7 @@ class MapboxMobileController {
         ..lineTo(width / 2 + 7, pinCenterY + pinRadius * 0.65)
         ..close();
       canvas.drawPath(colorPinPath, colorPaint);
-      
+
       // Draw icon or stars in center
       if (starCount > 0) {
         // Draw star characters for priority level
@@ -288,57 +320,44 @@ class MapboxMobileController {
           ),
         );
       }
-      
+
       // Convert to image
       final picture = recorder.endRecording();
       final image = await picture.toImage(width.toInt(), height.toInt());
       final byteData = await image.toByteData(format: ui.ImageByteFormat.png);
-      
+
       return byteData?.buffer.asUint8List();
     } catch (e) {
-      debugPrint('Error creating marker image: $e');
+      Logger.map('Error creating marker image', error: e);
       return null;
     }
   }
 
-  /// Programmatically moves the camera.
-  Future<void> setCenter(double lat, double lon, {double? zoom}) async {
-    if (_mapboxMap == null) return;
+  @override
+  void setCenter(double latitude, double longitude, {double? zoom}) =>
+      _fly(latitude, longitude, zoom, const Duration(milliseconds: 500));
 
-    await _mapboxMap!.flyTo(
+  @override
+  void flyTo(double latitude, double longitude, double zoom) =>
+      _fly(latitude, longitude, zoom, const Duration(milliseconds: 500));
+
+  void _fly(
+    double latitude,
+    double longitude,
+    double? zoom,
+    Duration duration,
+  ) {
+    _mapboxMap?.flyTo(
       CameraOptions(
-        center: Point(coordinates: Position(lon, lat)),
+        center: Point(coordinates: Position(longitude, latitude)),
         zoom: zoom,
       ),
-      MapAnimationOptions(duration: 500),
+      MapAnimationOptions(duration: duration.inMilliseconds),
     );
   }
 
-  /// Fly to a specific location with animation
-  Future<void> flyTo(double lat, double lon, double zoom) async {
-    await setCenter(lat, lon, zoom: zoom);
-  }
-
-  /// Fly to the user's current location
-  /// Uses the Geolocator service to get current position since MapboxMap doesn't expose puck position directly
-  Future<void> flyToUserLocation({double zoom = 15, double? lat, double? lon}) async {
-    if (_mapboxMap == null) return;
-
-    try {
-      // If coordinates provided, use them; otherwise caller should provide from geolocator
-      if (lat != null && lon != null) {
-        await _mapboxMap!.flyTo(
-          CameraOptions(
-            center: Point(coordinates: Position(lon, lat)),
-            zoom: zoom,
-          ),
-          MapAnimationOptions(duration: 1000),
-        );
-      }
-    } catch (e) {
-      debugPrint('Error flying to user location: $e');
-    }
-  }
+  @override
+  Offset? projectToScreen(double latitude, double longitude) => null;
 
   /// Gets current camera state from the map
   Future<MapCameraState?> getCurrentCamera() async {
@@ -352,27 +371,16 @@ class MapboxMobileController {
         zoom: camera.zoom,
       );
     } catch (e) {
-      debugPrint('Error getting current camera: $e');
-      return null;
-    }
-  }
-
-  /// Projects lat/lon to screen coordinates
-  Future<Offset?> projectLatLonToScreen(double lat, double lon) async {
-    if (_mapboxMap == null) return null;
-    try {
-      final screenCoord = await _mapboxMap!.pixelForCoordinate(
-        Point(coordinates: Position(lon, lat)),
-      );
-      return Offset(screenCoord.x, screenCoord.y);
-    } catch (e) {
-      debugPrint('Error projecting lat/lon to screen: $e');
+      Logger.map('Error getting current camera', error: e);
       return null;
     }
   }
 
   /// Updates task markers on the map using native Mapbox annotations
-  Future<void> updateTaskMarkers(List<TaskModel> tasks) async {
+  Future<void> updateTaskMarkers(List<TaskModel> tasks) =>
+      _markerUpdate = _markerUpdate.then((_) => _replaceMarkers(tasks));
+
+  Future<void> _replaceMarkers(List<TaskModel> tasks) async {
     if (_mapboxMap == null || _taskAnnotationManager == null) return;
 
     // Ensure marker images are registered before adding markers
@@ -395,7 +403,7 @@ class MapboxMobileController {
         // Determine icon and text color based on priority/status
         String iconImage;
         int textColor;
-        
+
         if (task.status.value == 'completed') {
           iconImage = _MarkerIcons.completed;
           textColor = 0xFF808080;
@@ -410,30 +418,34 @@ class MapboxMobileController {
           textColor = 0xFF013576;
         }
 
-        annotationOptions.add(PointAnnotationOptions(
-          geometry: Point(
-            coordinates: Position(
-              task.geoLocation.longitude,
-              task.geoLocation.latitude,
+        annotationOptions.add(
+          PointAnnotationOptions(
+            geometry: Point(
+              coordinates: Position(
+                task.geoLocation.longitude,
+                task.geoLocation.latitude,
+              ),
             ),
+            iconImage: iconImage,
+            iconSize: 0.6, // Scale down the 64x80 image
+            iconAnchor: IconAnchor.BOTTOM, // Anchor at bottom of pin
+            textField: task.title.length > 20
+                ? '${task.title.substring(0, 17)}...'
+                : task.title,
+            textSize: 11.0,
+            textOffset: [0.0, 0.5], // Position text below the pin
+            textAnchor: TextAnchor.TOP,
+            textColor: textColor,
+            textHaloColor: 0xFFFFFFFF,
+            textHaloWidth: 2.0,
           ),
-          iconImage: iconImage,
-          iconSize: 0.6, // Scale down the 64x80 image
-          iconAnchor: IconAnchor.BOTTOM, // Anchor at bottom of pin
-          textField: task.title.length > 20
-              ? '${task.title.substring(0, 17)}...'
-              : task.title,
-          textSize: 11.0,
-          textOffset: [0.0, 0.5], // Position text below the pin
-          textAnchor: TextAnchor.TOP,
-          textColor: textColor,
-          textHaloColor: 0xFFFFFFFF,
-          textHaloWidth: 2.0,
-        ));
+        );
       }
 
       if (annotationOptions.isNotEmpty) {
-        final annotations = await _taskAnnotationManager!.createMulti(annotationOptions);
+        final annotations = await _taskAnnotationManager!.createMulti(
+          annotationOptions,
+        );
 
         // Map annotation IDs to tasks for tap handling
         for (int i = 0; i < annotations.length && i < tasks.length; i++) {
@@ -442,76 +454,59 @@ class MapboxMobileController {
             _taskAnnotationMap[annotation.id] = tasks[i];
           }
         }
-        
-        debugPrint('Added ${annotations.length} task markers to map');
       }
     } catch (e) {
-      debugPrint('Error updating task markers: $e');
+      Logger.map('Error updating task markers', error: e);
     }
   }
 
   void _updateInteractionSettings() {
     if (_mapboxMap == null) return;
     try {
-      _mapboxMap!.gestures.updateSettings(GesturesSettings(
-        scrollEnabled: _interactive,
-        rotateEnabled: _interactive,
-        pitchEnabled: _interactive,
-        doubleTapToZoomInEnabled: _interactive,
-        doubleTouchToZoomOutEnabled: _interactive,
-        quickZoomEnabled: _interactive,
-        pinchToZoomEnabled: _interactive,
-        pinchPanEnabled: _interactive,
-      ));
+      _mapboxMap!.gestures.updateSettings(
+        GesturesSettings(
+          scrollEnabled: interactive,
+          rotateEnabled: interactive,
+          pitchEnabled: interactive,
+          doubleTapToZoomInEnabled: interactive,
+          doubleTouchToZoomOutEnabled: interactive,
+          quickZoomEnabled: interactive,
+          pinchToZoomEnabled: interactive,
+          pinchPanEnabled: interactive,
+        ),
+      );
     } catch (e) {
-      debugPrint('Error updating interaction settings: $e');
+      Logger.map('Error updating interaction settings', error: e);
     }
   }
 
   void dispose() {
-    _pendingSingleTapTimer?.cancel();
-    _locationSubscription?.cancel();
+    _pendingTap?.cancel();
     _taskAnnotationManager = null;
     _taskAnnotationMap.clear();
     _annotationListenerAdded = false;
     _mapboxMap = null;
   }
 
-  // Track last tap time for double-tap detection
-  DateTime? _lastTapTime;
-  Point? _lastTapPoint;
-  Timer? _pendingSingleTapTimer;
-  static const _doubleTapThresholdMs = 300;
+  Timer? _pendingTap;
 
   /// Builds the native MapWidget
-  Widget buildView({
-    Function(MapboxMap)? onMapCreated,
-    Function(MapContentGestureContext)? onMapTap,
-  }) {
+  Widget buildView() {
     // Set the access token before creating the map
     MapboxOptions.setAccessToken(accessToken);
-
-    final camera = initialCamera ?? const MapCameraState(
-      latitude: 0,
-      longitude: 0,
-      zoom: 2,
-    );
 
     return MapWidget(
       cameraOptions: CameraOptions(
         center: Point(
-          coordinates: Position(camera.longitude, camera.latitude),
+          coordinates: Position(
+            initialCamera.longitude,
+            initialCamera.latitude,
+          ),
         ),
-        zoom: camera.zoom,
+        zoom: initialCamera.zoom,
       ),
       styleUri: styleUri,
-      onMapCreated: (map) {
-        setMapboxMap(map);
-        onMapCreated?.call(map);
-      },
-      onCameraChangeListener: (cameraChangedEventData) {
-        // Debounce camera changes to avoid too many updates
-      },
+      onMapCreated: setMapboxMap,
       onMapIdleListener: (mapIdleEventData) async {
         final currentCamera = await getCurrentCamera();
         if (currentCamera != null) {
@@ -519,45 +514,18 @@ class MapboxMobileController {
         }
       },
       onTapListener: (context) {
-        // Check for double-tap to trigger onDoubleClick
-        final now = DateTime.now();
-        final point = context.point;
-
-        if (_lastTapTime != null && _lastTapPoint != null) {
-          final timeDiff = now.difference(_lastTapTime!).inMilliseconds;
-          if (timeDiff < _doubleTapThresholdMs) {
-            // Double-tap detected - cancel pending single-tap and fire double-click
-            _pendingSingleTapTimer?.cancel();
-            _pendingSingleTapTimer = null;
-            final lat = _lastTapPoint!.coordinates.lat.toDouble();
-            final lon = _lastTapPoint!.coordinates.lng.toDouble();
-            onDoubleClick?.call(lat, lon);
-            _lastTapTime = null;
-            _lastTapPoint = null;
-            return;
-          }
-        }
-
-        _lastTapTime = now;
-        _lastTapPoint = point;
-
-        // Schedule single-tap callback after threshold if no second tap occurs
-        _pendingSingleTapTimer?.cancel();
-        final tapLat = point.coordinates.lat.toDouble();
-        final tapLon = point.coordinates.lng.toDouble();
-        _pendingSingleTapTimer = Timer(
-          const Duration(milliseconds: _doubleTapThresholdMs),
-          () {
-            onTap?.call(tapLat, tapLon);
-            onMapTap?.call(context);
-          },
+        // A double tap zooms, so it shouldn't count as a tap.
+        final isSecondTap = _pendingTap?.isActive ?? false;
+        _pendingTap?.cancel();
+        if (isSecondTap) return;
+        final coordinates = context.point.coordinates;
+        _pendingTap = Timer(
+          const Duration(milliseconds: 300),
+          () => onTap?.call(
+            coordinates.lat.toDouble(),
+            coordinates.lng.toDouble(),
+          ),
         );
-      },
-      onLongTapListener: (context) {
-        // Also support long-press as an alternative to double-tap
-        final lat = context.point.coordinates.lat.toDouble();
-        final lon = context.point.coordinates.lng.toDouble();
-        onDoubleClick?.call(lat, lon);
       },
     );
   }

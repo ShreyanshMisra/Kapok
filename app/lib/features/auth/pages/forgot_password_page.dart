@@ -46,7 +46,9 @@ class _ForgotPasswordPageState extends State<ForgotPasswordPage> {
             if (state is AuthError) {
               ScaffoldMessenger.of(context).showSnackBar(
                 SnackBar(
-                  content: Text(state.message),
+                  content: Text(
+                    AppLocalizations.of(context).errorMessage(state.code),
+                  ),
                 ),
               );
             } else if (state is PasswordResetSent) {
@@ -55,7 +57,11 @@ class _ForgotPasswordPageState extends State<ForgotPasswordPage> {
               });
               ScaffoldMessenger.of(context).showSnackBar(
                 SnackBar(
-                  content: Text(AppLocalizations.of(context).passwordResetEmailSentTo.replaceAll('{email}', state.email)),
+                  content: Text(
+                    AppLocalizations.of(
+                      context,
+                    ).passwordResetEmailSentTo(state.email),
+                  ),
                 ),
               );
             }
@@ -68,7 +74,7 @@ class _ForgotPasswordPageState extends State<ForgotPasswordPage> {
                 crossAxisAlignment: CrossAxisAlignment.stretch,
                 children: [
                   const SizedBox(height: 40),
-                  
+
                   // Icon
                   Icon(
                     Icons.lock_reset,
@@ -76,7 +82,7 @@ class _ForgotPasswordPageState extends State<ForgotPasswordPage> {
                     color: Theme.of(context).colorScheme.primary,
                   ),
                   const SizedBox(height: 24),
-                  
+
                   // Title
                   Text(
                     AppLocalizations.of(context).resetYourPassword,
@@ -87,19 +93,21 @@ class _ForgotPasswordPageState extends State<ForgotPasswordPage> {
                     textAlign: TextAlign.center,
                   ),
                   const SizedBox(height: 16),
-                  
+
                   // Description
                   Text(
                     _emailSent
-                        ? AppLocalizations.of(context).resetPasswordEmailSentDescription
+                        ? AppLocalizations.of(
+                            context,
+                          ).resetPasswordEmailSentDescription
                         : AppLocalizations.of(context).resetPasswordDescription,
                     style: Theme.of(context).textTheme.bodyLarge?.copyWith(
-                      color: theme.colorScheme.onSurface.withOpacity(0.6),
+                      color: theme.colorScheme.onSurface.withValues(alpha: 0.6),
                     ),
                     textAlign: TextAlign.center,
                   ),
                   const SizedBox(height: 40),
-                  
+
                   if (!_emailSent) ...[
                     // Email field
                     TextFormField(
@@ -113,13 +121,15 @@ class _ForgotPasswordPageState extends State<ForgotPasswordPage> {
                         ),
                         focusedBorder: OutlineInputBorder(
                           borderRadius: BorderRadius.circular(12),
-                          borderSide: BorderSide(color: Theme.of(context).colorScheme.primary),
+                          borderSide: BorderSide(
+                            color: Theme.of(context).colorScheme.primary,
+                          ),
                         ),
                       ),
                       validator: Validators.validateEmail,
                     ),
                     const SizedBox(height: 24),
-                    
+
                     // Send reset email button
                     BlocBuilder<AuthBloc, AuthState>(
                       builder: (context, state) {
@@ -128,8 +138,12 @@ class _ForgotPasswordPageState extends State<ForgotPasswordPage> {
                               ? null
                               : _handlePasswordReset,
                           style: ElevatedButton.styleFrom(
-                            backgroundColor: Theme.of(context).colorScheme.primary,
-                            foregroundColor: Theme.of(context).colorScheme.onPrimary,
+                            backgroundColor: Theme.of(
+                              context,
+                            ).colorScheme.primary,
+                            foregroundColor: Theme.of(
+                              context,
+                            ).colorScheme.onPrimary,
                             padding: const EdgeInsets.symmetric(vertical: 16),
                             shape: RoundedRectangleBorder(
                               borderRadius: BorderRadius.circular(12),
@@ -141,7 +155,9 @@ class _ForgotPasswordPageState extends State<ForgotPasswordPage> {
                                   width: 20,
                                   child: CircularProgressIndicator(
                                     strokeWidth: 2,
-                                    valueColor: AlwaysStoppedAnimation<Color>(Colors.white),
+                                    valueColor: AlwaysStoppedAnimation<Color>(
+                                      Colors.white,
+                                    ),
                                   ),
                                 )
                               : Text(
@@ -159,10 +175,10 @@ class _ForgotPasswordPageState extends State<ForgotPasswordPage> {
                     Container(
                       padding: const EdgeInsets.all(20),
                       decoration: BoxDecoration(
-                        color: AppColors.success.withOpacity(0.1),
+                        color: AppColors.success.withValues(alpha: 0.1),
                         borderRadius: BorderRadius.circular(12),
                         border: Border.all(
-                          color: AppColors.success.withOpacity(0.3),
+                          color: AppColors.success.withValues(alpha: 0.3),
                         ),
                       ),
                       child: Column(
@@ -175,17 +191,18 @@ class _ForgotPasswordPageState extends State<ForgotPasswordPage> {
                           const SizedBox(height: 16),
                           Text(
                             AppLocalizations.of(context).emailSentSuccessfully,
-                            style: Theme.of(context).textTheme.titleLarge?.copyWith(
-                              color: AppColors.success,
-                              fontWeight: FontWeight.bold,
-                            ),
+                            style: Theme.of(context).textTheme.titleLarge
+                                ?.copyWith(
+                                  color: AppColors.success,
+                                  fontWeight: FontWeight.bold,
+                                ),
                             textAlign: TextAlign.center,
                           ),
                         ],
                       ),
                     ),
                     const SizedBox(height: 24),
-                    
+
                     // Back to login button
                     ElevatedButton(
                       onPressed: () {
@@ -193,7 +210,9 @@ class _ForgotPasswordPageState extends State<ForgotPasswordPage> {
                       },
                       style: ElevatedButton.styleFrom(
                         backgroundColor: Theme.of(context).colorScheme.primary,
-                        foregroundColor: Theme.of(context).colorScheme.onPrimary,
+                        foregroundColor: Theme.of(
+                          context,
+                        ).colorScheme.onPrimary,
                         padding: const EdgeInsets.symmetric(vertical: 16),
                         shape: RoundedRectangleBorder(
                           borderRadius: BorderRadius.circular(12),
@@ -208,15 +227,17 @@ class _ForgotPasswordPageState extends State<ForgotPasswordPage> {
                       ),
                     ),
                   ],
-                  
+
                   const SizedBox(height: 24),
-                  
+
                   // Help text
                   if (!_emailSent)
                     Text(
                       AppLocalizations.of(context).resetPasswordHelpText,
                       style: Theme.of(context).textTheme.bodySmall?.copyWith(
-                        color: theme.colorScheme.onSurface.withOpacity(0.6),
+                        color: theme.colorScheme.onSurface.withValues(
+                          alpha: 0.6,
+                        ),
                       ),
                       textAlign: TextAlign.center,
                     ),
@@ -233,9 +254,7 @@ class _ForgotPasswordPageState extends State<ForgotPasswordPage> {
   void _handlePasswordReset() {
     if (_formKey.currentState!.validate()) {
       context.read<AuthBloc>().add(
-        PasswordResetRequested(
-          email: _emailController.text.trim(),
-        ),
+        PasswordResetRequested(email: _emailController.text.trim()),
       );
     }
   }

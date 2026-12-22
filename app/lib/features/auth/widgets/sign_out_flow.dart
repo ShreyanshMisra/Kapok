@@ -1,42 +1,40 @@
-import 'package:connectivity_plus/connectivity_plus.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_bloc/flutter_bloc.dart';
 
 import '../../../core/constants/app_colors.dart';
 import '../../../core/localization/app_localizations.dart';
+import '../../../core/services/network_checker.dart';
 import '../../../core/services/sync_service.dart';
+import '../../../injection_container.dart';
 import '../bloc/auth_bloc.dart';
 import '../bloc/auth_event.dart';
 
 /// Confirms and performs sign-out.
 ///
-/// Signing out clears this account's local data, including changes made
-/// offline that haven't been uploaded. So first try to sync them if online;
-/// if any remain, warn that they'll be discarded and let the user cancel.
+/// Signing out clears this account's local data, including changes that
+/// haven't reached the server. So first try to upload them if online; if any
+/// remain, warn that they'll be discarded and let the user cancel.
 ///
-/// [onConfirmed] runs after the user confirms, just before sign-out.
-/// Returns whether sign-out was requested.
-Future<bool> confirmAndSignOut(
+/// [onStarted] runs once the user has confirmed, and [onComplete] when
+/// sign-out has finished or failed.
+Future<void> confirmAndSignOut(
   BuildContext context, {
-  VoidCallback? onConfirmed,
+  VoidCallback? onStarted,
+  AuthResultCallback? onComplete,
 }) async {
   final localizations = AppLocalizations.of(context);
-  final sync = SyncService.instance;
+  final sync = sl<SyncService>();
 
-  var pending = await sync.getPendingSyncCount();
-  if (pending > 0) {
-    final connectivity = await Connectivity().checkConnectivity();
-    if (!connectivity.contains(ConnectivityResult.none)) {
-      // Firestore writes can wait indefinitely on a captive or flaky network;
-      // don't hold the dialog hostage.
-      await sync
-          .syncPendingChanges()
-          .timeout(const Duration(seconds: 10), onTimeout: () {});
-      pending = await sync.getPendingSyncCount();
-    }
+  if (sync.pendingCount > 0 && await sl<NetworkChecker>().isConnected()) {
+    // Don't hold the dialog hostage to a slow network.
+    await sync.syncPendingChanges().timeout(
+      const Duration(seconds: 10),
+      onTimeout: () {},
+    );
   }
+  final pending = sync.pendingCount + sync.failedChanges.length;
 
-  if (!context.mounted) return false;
+  if (!context.mounted) return;
   final hasUnsynced = pending > 0;
 
   final confirmed = await showDialog<bool>(
@@ -60,8 +58,12 @@ Future<bool> confirmAndSignOut(
         ElevatedButton(
           onPressed: () => Navigator.of(dialogContext).pop(true),
           style: ElevatedButton.styleFrom(
-            backgroundColor: hasUnsynced ? AppColors.error : Theme.of(context).colorScheme.primary,
-            foregroundColor: hasUnsynced ? Colors.white : Theme.of(context).colorScheme.onPrimary,
+            backgroundColor: hasUnsynced
+                ? AppColors.error
+                : Theme.of(context).colorScheme.primary,
+            foregroundColor: hasUnsynced
+                ? Colors.white
+                : Theme.of(context).colorScheme.onPrimary,
           ),
           child: Text(
             hasUnsynced
@@ -73,8 +75,7 @@ Future<bool> confirmAndSignOut(
     ),
   );
 
-  if (confirmed != true || !context.mounted) return false;
-  onConfirmed?.call();
-  context.read<AuthBloc>().add(const SignOutRequested());
-  return true;
+  if (confirmed != true || !context.mounted) return;
+  onStarted?.call();
+  context.read<AuthBloc>().add(SignOutRequested(onComplete: onComplete));
 }

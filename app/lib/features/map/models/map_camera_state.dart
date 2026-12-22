@@ -1,20 +1,17 @@
-/// Represents the visible camera/viewport on the Mapbox surface.
-class MapCameraState {
-  final double latitude;
-  final double longitude;
-  final double zoom;
+import 'package:equatable/equatable.dart';
 
+/// Where the map is looking.
+class MapCameraState extends Equatable {
   const MapCameraState({
     required this.latitude,
     required this.longitude,
     required this.zoom,
   });
 
-  MapCameraState copyWith({double? latitude, double? longitude, double? zoom}) {
-    return MapCameraState(
-      latitude: latitude ?? this.latitude,
-      longitude: longitude ?? this.longitude,
-      zoom: zoom ?? this.zoom,
-    );
-  }
+  final double latitude;
+  final double longitude;
+  final double zoom;
+
+  @override
+  List<Object> get props => [latitude, longitude, zoom];
 }

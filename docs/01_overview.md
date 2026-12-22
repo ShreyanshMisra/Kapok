@@ -1,7 +1,5 @@
 # Kapok App Overview
 
-_Last verified against the codebase: 2026-10-24 (version `1.0.0+2`)._
-
 ## What is Kapok?
 
 Kapok is a mobile application designed for disaster response coordination. It enables volunteer teams to organize, assign, and track tasks during disaster response operations. The app prioritizes offline functionality, making it suitable for field conditions where network connectivity may be unreliable.
@@ -33,15 +31,15 @@ Based on the application's implementation, Kapok serves:
 ### Interactive Maps
 - View tasks on a Mapbox-powered map
 - Create tasks by tapping a location on the map or searching an address
-- Offline map caching for field use (3-mile radius around current location)
+- Offline maps on iOS and Android (about 3 miles around the user or a searched address)
 - Works without location permission: the map falls back to a default center
 - Task markers are blue for active tasks, grey for completed; priority is conveyed via star count on the marker, not pin color
 
-### Offline-First Architecture
-- All data stored locally using Hive database
-- Automatic synchronization when network is available
-- Queued operations for offline changes
-- Works without internet connectivity
+### Working Offline
+- Teams and tasks are kept on the device
+- Task, team and profile changes made offline upload when the connection returns
+- Changes the server refuses are shown to the user to retry or discard
+- Joining or leaving a team, managing members and deleting an account need a connection
 
 ### User Roles
 The app implements three user roles with different permissions:
@@ -74,8 +72,8 @@ The app implements three user roles with different permissions:
 
 ## Key Technical Features
 
-- **State Management**: BLoC pattern with flutter_bloc
+- **State Management**: BLoC and Cubit (flutter_bloc)
 - **Local Storage**: Hive for offline data persistence
-- **Backend**: Firebase (Authentication, Firestore, Storage)
+- **Backend**: Firebase (Authentication, Firestore, Crashlytics, Analytics)
 - **Maps**: Mapbox GL for interactive mapping
 - **Dependency Injection**: GetIt service locator

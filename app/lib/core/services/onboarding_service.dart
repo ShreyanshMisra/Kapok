@@ -1,52 +1,26 @@
 import 'hive_service.dart';
-import '../utils/logger.dart';
 
-/// Service for managing onboarding state persistence
+/// Remembers which introductions have been shown on this device.
 class OnboardingService {
-  static OnboardingService? _instance;
-  static OnboardingService get instance => _instance ??= OnboardingService._();
+  OnboardingService({required HiveService hive}) : _hive = hive;
 
-  OnboardingService._();
+  final HiveService _hive;
 
-  static const String _onboardingCompletedKey = 'onboarding_completed';
+  /// Whether the intro slides were finished or skipped.
+  bool get hasSeenIntro =>
+      _hive.getSetting<bool>(HiveService.onboardingCompletedKey) ?? false;
 
-  /// Checks if onboarding has been completed
-  bool get hasCompletedOnboarding {
-    try {
-      final completed =
-          HiveService.instance.getSetting<bool>(_onboardingCompletedKey);
-      Logger.info('Onboarding completed status: ${completed ?? false}',
-          tag: 'ONBOARDING');
-      return completed ?? false;
-    } catch (e) {
-      Logger.error('Error checking onboarding status',
-          tag: 'ONBOARDING', error: e);
-      return false;
-    }
-  }
+  Future<void> markIntroSeen() =>
+      _hive.storeSetting(HiveService.onboardingCompletedKey, true);
 
-  /// Marks onboarding as completed
-  Future<void> completeOnboarding() async {
-    try {
-      Logger.info('Marking onboarding as completed', tag: 'ONBOARDING');
-      await HiveService.instance.storeSetting(_onboardingCompletedKey, true);
-      Logger.info('Onboarding marked as completed successfully',
-          tag: 'ONBOARDING');
-    } catch (e) {
-      Logger.error('Error marking onboarding as completed',
-          tag: 'ONBOARDING', error: e);
-    }
-  }
+  /// Whether this account has signed in on this device before. The first time,
+  /// the app opens on the About page.
+  bool hasSignedInBefore(String userId) =>
+      _hive.getSetting<bool>(_signInKey(userId)) ?? false;
 
-  /// Resets onboarding status (useful for testing)
-  Future<void> resetOnboarding() async {
-    try {
-      Logger.info('Resetting onboarding status', tag: 'ONBOARDING');
-      await HiveService.instance.storeSetting(_onboardingCompletedKey, false);
-      Logger.info('Onboarding status reset successfully', tag: 'ONBOARDING');
-    } catch (e) {
-      Logger.error('Error resetting onboarding status',
-          tag: 'ONBOARDING', error: e);
-    }
-  }
+  Future<void> markSignedIn(String userId) =>
+      _hive.storeSetting(_signInKey(userId), true);
+
+  static String _signInKey(String userId) =>
+      '${HiveService.firstLoginKeyPrefix}$userId';
 }

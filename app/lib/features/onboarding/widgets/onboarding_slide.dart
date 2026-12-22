@@ -5,10 +5,7 @@ import '../pages/onboarding_page.dart';
 class OnboardingSlide extends StatelessWidget {
   final OnboardingSlideData data;
 
-  const OnboardingSlide({
-    super.key,
-    required this.data,
-  });
+  const OnboardingSlide({super.key, required this.data});
 
   @override
   Widget build(BuildContext context) {
@@ -25,11 +22,7 @@ class OnboardingSlide extends StatelessWidget {
               color: Colors.white.withValues(alpha: 0.15),
               shape: BoxShape.circle,
             ),
-            child: Icon(
-              data.icon,
-              size: 64,
-              color: data.iconColor,
-            ),
+            child: Icon(data.icon, size: 64, color: data.iconColor),
           ),
           const SizedBox(height: 48),
 

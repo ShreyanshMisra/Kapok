@@ -1,7 +1,5 @@
 # Teams Feature
 
-_Last verified against the codebase: 2026-10-24._
-
 ## Overview
 
 Teams are the organizational unit for task coordination. Each team has a leader who manages members and task assignments. Teams use unique 6-character codes for joining.
@@ -10,7 +8,7 @@ Teams are the organizational unit for task coordination. Each team has a leader 
 
 | Property | Type | Description |
 |----------|------|-------------|
-| `id` | String | Unique identifier (format: `team_{timestamp}`) |
+| `id` | String | Unique identifier (`team_` plus time and random characters) |
 | `teamName` | String | Display name of the team |
 | `leaderId` | String | User ID of the team leader (changes only via Transfer Leadership) |
 | `teamCode` | String | 6-character alphanumeric join code |
@@ -129,100 +127,15 @@ Detailed team view with management capabilities.
 **Member Actions:**
 - Leave Team → Confirmation dialog
 
-## BLoC Structure
+## Offline
 
-### Events (`lib/features/teams/bloc/team_event.dart`)
+Creating and editing a team works offline. The invite code of a team created offline is confirmed when it uploads, and changes if someone else took it first. Everything else about membership needs a connection: joining, leaving, removing members, transferring leadership, closing and deleting.
 
-| Event | Parameters | Purpose |
-|-------|------------|---------|
-| `CreateTeamRequested` | teamName, leaderId, description? | Create new team |
-| `JoinTeamRequested` | teamCode, userId | Join team by code |
-| `LeaveTeamRequested` | teamId, userId | Leave current team |
-| `LoadUserTeams` | userId | Load user's teams |
-| `LoadTeam` | teamId | Load single team |
-| `UpdateTeamRequested` | team | Update team info |
-| `CloseTeamRequested` | teamId | Soft-close team |
-| `DeleteTeamRequested` | teamId, userId | Delete team |
-| `RemoveMemberRequested` | teamId, memberId, leaderId | Remove member |
-| `LoadTeamMembers` | teamId | Load member details |
-| `ChangeMemberRoleRequested` | teamId, memberId, leaderId, newRole | Change a member's professional role |
-| `TransferLeadershipRequested` | teamId, currentLeaderId, newLeaderId | Hand leadership to another member |
-| `TeamReset` | none | Clear state (on logout) |
+## People in several teams
 
-### States (`lib/features/teams/bloc/team_state.dart`)
+`users/{uid}.teamIds` lists every team someone belongs to, and `teamId` the latest. The rules let teammates read a profile through either one. They check only the first five entries of `teamIds`, because rules can't loop.
 
-| State | Properties | Meaning |
-|-------|------------|---------|
-| `TeamInitial` | none | Initial state |
-| `TeamLoading` | none | Operation in progress |
-| `TeamLoaded` | teams | Teams loaded |
-| `TeamCreated` | team | Team created |
-| `TeamJoined` | team | User joined team |
-| `TeamUpdated` | team | Team updated |
-| `TeamMembersLoaded` | members | Members loaded |
-| `TeamDeleted` | teamId | Team deleted |
-| `LeadershipTransferred` | team | Leadership handed off |
-| `TeamError` | message | Operation failed |
-
-## Repository (`lib/data/repositories/team_repository.dart`)
-
-### Key Methods
-
-```dart
-// Create team with generated code
-Future<TeamModel> createTeam(String teamName, String leaderId, String? description)
-
-// Join team by code
-Future<TeamModel> joinTeam(String teamCode, String userId)
-
-// Leave team
-Future<void> leaveTeam(String teamId, String userId)
-
-// Get user's teams
-Future<List<TeamModel>> getUserTeams(String userId)
-
-// Get team by ID
-Future<TeamModel?> getTeam(String teamId)
-
-// Get team by code
-Future<TeamModel?> getTeamByCode(String teamCode)
-
-// Get team members with details
-Future<List<UserModel>> getTeamMembers(String teamId)
-
-// Update team
-Future<TeamModel> updateTeam(TeamModel team)
-
-// Close team (soft: isActive = false)
-Future<void> closeTeam({required String teamId, required String userId})
-
-// Delete team (hard delete of the team document)
-Future<void> deleteTeam({required String teamId, required String userId})
-
-// Transfer leadership
-Future<TeamModel> transferLeadership({required String teamId, required String currentLeaderId, required String newLeaderId})
-
-// Remove member
-Future<void> removeMember(String teamId, String memberId, String leaderId)
-```
-
-Signatures above are abbreviated: the mutating methods take **named, required** parameters (e.g. `createTeam({required teamName, required leaderId, description})`, `joinTeam({required teamCode, required userId})`).
-
-### Transaction Safety
-
-Join and leave operations use Firestore transactions to:
-- Update team's `memberIds` array atomically
-- Update user's `teamId` field atomically
-- Prevent race conditions with concurrent joins
-
-### Offline Support
-
-1. **Create**: Saves to Hive, syncs to Firebase when online
-2. **Join**: Requires online connection (code verification needed)
-3. **Leave**: Requires online connection (transaction needed)
-4. **Read**: Falls back to Hive cache if offline
-5. **Update**: Updates Hive first, syncs when online
-6. **Delete**: Requires online connection (batch write needed)
+Profiles from before 1.0.0+5 have no `teamIds`, so people in two teams are missing from the first team's member list. `firebase/backfill_team_ids.py` filled it in on 2026-12-22.
 
 ## Firestore Structure
 
@@ -262,9 +175,4 @@ Teams are stored at `teams/{teamId}`:
 
 **Close Team** (soft): sets `isActive` to `false`. The team document, members, and tasks are kept; closed teams can't be updated or joined (enforced in `firestore.rules`).
 
-**Delete Team** (hard), leader or admin only:
-1. The `teams/{teamId}` document is deleted
-2. `teamId` is cleared on each member's user document (individual writes, so one failure doesn't block the rest)
-3. The team is removed from the local Hive cache
-
-Tasks that belonged to the team are not deleted.
+**Delete Team** (hard), leader or admin only: deletes the team and its invite code, and removes it from each member's profile. Its tasks are not deleted.

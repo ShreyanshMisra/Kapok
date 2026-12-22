@@ -1,7 +1,5 @@
 # Tasks Feature
 
-_Last verified against the codebase: 2026-10-24._
-
 ## Overview
 
 The task management system allows users to create, assign, and track location-based tasks. Tasks are associated with teams and can be assigned to specific team members.
@@ -10,7 +8,7 @@ The task management system allows users to create, assign, and track location-ba
 
 | Property | Type | Description |
 |----------|------|-------------|
-| `id` | String | Unique identifier (format: `task_{timestamp}`) |
+| `id` | String | Unique identifier (`task_` plus time and random characters) |
 | `title` | String | Task name (3–100 characters) |
 | `description` | String? | Optional description (max 500 characters) |
 | `createdBy` | String | User ID of creator |
@@ -66,7 +64,7 @@ Main task list view with filtering capabilities.
 - Filter choices persist across launches (Hive settings)
 - Tasks grouped by status (Pending / In Progress / Completed) with counts
 - Task cards (`EnhancedTaskCard`) show priority stars, category, time in status, status chip, location, team, and assignee. Unassigned tasks show **"Assigned to none"**; for leaders/admins it is a quick-assign button
-- Refresh button in the app bar re-fetches teams and tasks (no pull-to-refresh)
+- Refresh button in the app bar re-fetches teams and tasks
 - Tap card to view task details
 
 **Filtering:**
@@ -111,90 +109,11 @@ Detailed task view with editing capabilities.
 - Edit: **assigned user, team leader, or admin only** (Phase 6.1). Team members who created a task but are not assigned to it cannot edit it.
 - Delete: Task creator, admin, or team leader
 
-The detail page also embeds a map with a blue pin marker at the task location, and offers a Share action (`Share.share`).
+## Saving changes
 
-### EditTaskPage (`lib/features/tasks/pages/edit_task_page.dart`)
+Creating, editing and deleting tasks works offline (see [Architecture](03_architecture.md#offline-changes)). A task's ID is added to and removed from its team's `taskIds` in the same Firestore transaction.
 
-Placeholder page, not linked from any UI. Editing is handled in TaskDetailPage.
-
-## BLoC Structure
-
-### Events (`lib/features/tasks/bloc/task_event.dart`)
-
-| Event | Parameters | Purpose |
-|-------|------------|---------|
-| `CreateTaskRequested` | taskName, taskSeverity (1–5, mapped to priority), taskDescription, assignedTo, teamId, latitude, longitude, createdBy, category, address? | Create new task |
-| `LoadTasksRequested` | userId | Load all user's tasks |
-| `LoadTasksByTeamRequested` | teamId | Load tasks for specific team |
-| `LoadTasksByUserRequested` | userId | Load tasks assigned to user |
-| `LoadTasksForUserTeamsRequested` | teamIds, userId | Load tasks from user's teams |
-| `UpdateTaskRequested` | taskId, fields to update | Update task properties |
-| `EditTaskRequested` | taskId, userId, userRole, updated fields | Edit with permission check |
-| `StatusChangeRequested` | taskId, status | Status-only change |
-| `DeleteTaskRequested` | taskId | Delete task |
-| `MarkTaskCompletedRequested` | taskId | Mark as completed |
-| `AssignTaskRequested` | taskId, userId | Assign to user |
-| `TaskReset` | none | Clear state (on logout) |
-
-### States (`lib/features/tasks/bloc/task_state.dart`)
-
-| State | Properties | Meaning |
-|-------|------------|---------|
-| `TaskInitial` | none | Initial state |
-| `TaskLoading` | none | Operation in progress |
-| `TasksLoaded` | tasks | Tasks loaded successfully |
-| `TaskCreated` | task | Task created |
-| `TaskUpdated` | task | Task updated |
-| `TaskDeleted` | taskId | Task deleted |
-| `TaskError` | message | Operation failed |
-
-## Repository (`lib/data/repositories/task_repository.dart`)
-
-### Key Methods
-
-```dart
-// Create new task
-Future<TaskModel> createTask(TaskModel task)
-
-// Get single task
-Future<TaskModel?> getTask(String taskId)
-
-// Get all tasks for user's teams
-Future<List<TaskModel>> getTasksForUserTeams(List<String> teamIds, String userId)
-
-// Get tasks by team
-Future<List<TaskModel>> getTasksByTeam(String teamId)
-
-// Update task
-Future<TaskModel> updateTask(TaskModel task)
-
-// Delete task
-Future<void> deleteTask(String taskId)
-
-// Edit with permission check
-Future<TaskModel> editTask(String taskId, String userId, {...})
-
-// Mark as completed
-Future<TaskModel> markTaskCompleted(String taskId)
-
-// Assign to user
-Future<TaskModel> assignTask(String taskId, String userId)
-```
-
-### Offline Support
-
-1. **Create**: Saves to Hive first, syncs to Firebase when online
-2. **Read**: Tries Firebase, falls back to Hive cache
-3. **Update**: Updates Hive first, syncs when online
-4. **Delete**: Deletes from Hive, queues Firebase deletion
-
-### Transaction Safety
-
-Task creation and deletion use Firestore transactions to:
-- Update team's `taskIds` array atomically
-- Ensure data consistency between task and team documents
-
-Firestore requires **all reads before any writes** in a transaction, so `deleteTask` reads the team document first, then deletes the task and updates `taskIds`. If the transaction fails (or the device is offline), the delete is queued as `delete_task_and_update_team`, which `SyncService` replays later (deletes the task, then removes its ID from the team).
+The page stays open until the server accepts the change or it is queued. If the server refuses, the form keeps what the user typed and explains why. A change queued offline that is refused later appears in the banner on the home screen, with Retry and Discard.
 
 ## Firestore Structure
 
@@ -228,7 +147,7 @@ Tasks are stored at `tasks/{taskId}`:
 
 | Action | Who Can Perform |
 |--------|-----------------|
-| Create Task | Any team member |
+| Create Task | Any member of the active team, or an admin |
 | View Task | Any team member |
 | Edit Task | Assigned user, team leader, or admin |
 | Delete Task | Creator OR admin/team leader |
@@ -237,4 +156,4 @@ Tasks are stored at `tasks/{taskId}`:
 
 ## Map Integration
 
-Tasks display on the map as single-color markers: blue (`AppColors.primary`) for active tasks and grey for completed tasks. Priority is indicated via star count on the marker rather than by pin color. Tapping a marker opens a preview sheet with an **Open Task** button. The map reloads its tasks whenever a task is created, updated, or deleted.
+Tasks display on the map as single-color markers: blue (`AppColors.primary`) for active tasks and grey for completed tasks. Priority is indicated via star count on the marker rather than by pin color. Tapping a marker opens a preview sheet with an **Open Task** button. The map and the Tasks tab share one list.

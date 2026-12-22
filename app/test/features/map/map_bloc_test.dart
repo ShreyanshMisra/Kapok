@@ -1,105 +1,114 @@
-import 'dart:async';
-
 import 'package:bloc_test/bloc_test.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:mocktail/mocktail.dart';
 
+import 'package:kapok_app/core/services/geolocation_service.dart';
+import 'package:kapok_app/data/models/offline_map_region_model.dart';
+import 'package:kapok_app/data/repositories/map_repository.dart';
 import 'package:kapok_app/features/map/bloc/map_bloc.dart';
 import 'package:kapok_app/features/map/bloc/map_event.dart';
 import 'package:kapok_app/features/map/bloc/map_state.dart';
-import 'package:kapok_app/data/models/offline_map_region_model.dart';
-import 'package:kapok_app/data/repositories/map_repository.dart';
-import 'package:kapok_app/data/repositories/task_repository.dart';
 
 class _MockMapRepository extends Mock implements MapRepository {}
 
-class _MockTaskRepository extends Mock implements TaskRepository {}
+class _MockGeolocation extends Mock implements GeolocationService {}
 
 void main() {
-  late MapBloc bloc;
+  OfflineMapRegion region(String status) => OfflineMapRegion(
+    id: 'current_area',
+    centerLat: 10,
+    centerLon: 20,
+    zoomMin: 13,
+    zoomMax: 18,
+    northEastLat: 10.05,
+    northEastLon: 20.05,
+    southWestLat: 9.95,
+    southWestLon: 19.95,
+    name: 'Around you',
+    lastSyncedAt: DateTime(2026),
+    totalTiles: 100,
+    downloadedTiles: 0,
+    status: status,
+  );
+
+  final pending = region('pending');
+  final completed = region('completed');
   late _MockMapRepository repository;
-  late _MockTaskRepository taskRepository;
-  late OfflineMapRegion region;
-  late StreamController<double> progressController;
+  late _MockGeolocation geolocation;
+
+  setUpAll(() => registerFallbackValue(pending));
 
   setUp(() {
     repository = _MockMapRepository();
-    taskRepository = _MockTaskRepository();
-    bloc = MapBloc(mapRepository: repository, taskRepository: taskRepository);
-    region = OfflineMapRegion(
-      id: 'region_1',
-      centerLat: 10,
-      centerLon: 20,
-      zoomMin: 13,
-      zoomMax: 18,
-      northEastLat: 10.05,
-      northEastLon: 20.05,
-      southWestLat: 9.95,
-      southWestLon: 19.95,
-      name: 'Test Bubble',
-      lastSyncedAt: DateTime(2024, 1, 1),
-      totalTiles: 100,
-      downloadedTiles: 0,
-      status: 'pending',
-    );
-    progressController = StreamController<double>();
+    geolocation = _MockGeolocation();
+    when(repository.isOfflineMode).thenAnswer((_) async => false);
+    when(() => repository.supportsOfflineMaps).thenReturn(true);
+    when(() => repository.savedRegion).thenReturn(null);
+    when(
+      () => repository.regionAround(
+        latitude: any(named: 'latitude'),
+        longitude: any(named: 'longitude'),
+      ),
+    ).thenAnswer((_) async => pending);
   });
 
-  tearDown(() async {
-    await bloc.close();
-    // Not awaited: close() on a never-listened controller never completes.
-    unawaited(progressController.close());
-  });
+  MapBloc build() =>
+      MapBloc(mapRepository: repository, geolocationService: geolocation);
+
+  MapReady ready(OfflineMapRegion region, {double? progress}) => MapReady(
+    region: region,
+    isOfflineMode: false,
+    lastCamera: null,
+    downloadProgress: progress,
+  );
 
   blocTest<MapBloc, MapState>(
-    'emits MapReady when cache already has a region',
-    build: () {
+    'shows the saved region without waiting for a location',
+    setUp: () {
+      when(() => repository.savedRegion).thenReturn(completed);
       when(
-        () => repository.getDownloadedRegions(),
-      ).thenAnswer((_) async => [region]);
-      when(() => repository.isOfflineMode()).thenAnswer((_) async => false);
-      return bloc;
+        geolocation.getCurrentPosition,
+      ).thenThrow(const LocationUnavailableException(LocationFailure.denied));
     },
+    build: build,
     act: (bloc) => bloc.add(const MapStarted()),
-    // Cache-first: a warm cache emits MapReady immediately, no MapLoading.
+    expect: () => [ready(completed)],
+    verify: (_) => verifyNever(
+      () => repository.download(any(), onProgress: any(named: 'onProgress')),
+    ),
+  );
+
+  blocTest<MapBloc, MapState>(
+    'downloads the area on first use and reports progress',
+    setUp: () =>
+        when(
+          () =>
+              repository.download(any(), onProgress: any(named: 'onProgress')),
+        ).thenAnswer((call) async {
+          final report =
+              call.namedArguments[#onProgress] as void Function(double);
+          report(0.4);
+          await pumpEventQueue();
+          return completed;
+        }),
+    build: build,
+    act: (bloc) => bloc.add(const MapStarted()),
+    wait: const Duration(milliseconds: 50),
     expect: () => [
-      MapReady(region: region, isOfflineMode: false, lastCamera: null),
+      ready(pending),
+      ready(pending, progress: 0.4),
+      ready(completed),
     ],
   );
 
   blocTest<MapBloc, MapState>(
-    'refreshes offline bubble when forced',
-    build: () {
-      when(() => repository.getDownloadedRegions()).thenAnswer((_) async => []);
-      when(() => repository.isOfflineMode()).thenAnswer((_) async => false);
-      when(
-        () => repository.loadRegionForCurrentLocation(
-          radiusKm: any(named: 'radiusKm'),
-          zoomMin: any(named: 'zoomMin'),
-          zoomMax: any(named: 'zoomMax'),
-        ),
-      ).thenAnswer((_) async => (region: region, primedTiles: 9));
-      when(
-        () => repository.streamRegionStatus(region.id),
-      ).thenAnswer((_) => progressController.stream);
-      return bloc;
-    },
-    act: (bloc) async {
-      bloc.add(const MapStarted());
-      await Future.microtask(() {});
-      progressController.add(0.4);
-      await Future.microtask(() {});
-      progressController.add(1.0);
-    },
-    expect: () => [
-      const MapLoading(),
-      MapReady(region: region, isOfflineMode: false, lastCamera: null),
-      OfflineRegionUpdating(
-        region: region,
-        progress: 0.4,
-        isOfflineMode: false,
-      ),
-      MapReady(region: region, isOfflineMode: false, lastCamera: null),
-    ],
+    'never downloads on web',
+    setUp: () => when(() => repository.supportsOfflineMaps).thenReturn(false),
+    build: build,
+    act: (bloc) => bloc.add(const MapStarted()),
+    expect: () => [ready(pending)],
+    verify: (_) => verifyNever(
+      () => repository.download(any(), onProgress: any(named: 'onProgress')),
+    ),
   );
 }

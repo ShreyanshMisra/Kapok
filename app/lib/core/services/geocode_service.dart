@@ -1,207 +1,86 @@
 import 'package:geocoding/geocoding.dart';
-import 'package:hive_flutter/hive_flutter.dart';
+
 import '../error/exceptions.dart';
-import '../utils/logger.dart';
+import '../utils/json_map.dart';
+import 'hive_service.dart';
 
-/// Service for geocoding operations with caching
+/// Converts between addresses and coordinates. Results are cached for a day.
 class GeocodeService {
-  static GeocodeService? _instance;
-  static GeocodeService get instance => _instance ??= GeocodeService._();
+  GeocodeService({required HiveService hive}) : _hive = hive;
 
-  GeocodeService._();
+  final HiveService _hive;
 
-  static const String _cacheBoxName = 'geocode_cache';
-  Box? _cacheBox;
-  static const Duration _cacheTTL = Duration(hours: 24);
+  static const _cacheLifetime = Duration(hours: 24);
 
-  /// Initialize cache
-  Future<void> initialize() async {
-    try {
-      if (!Hive.isBoxOpen(_cacheBoxName)) {
-        _cacheBox = await Hive.openBox(_cacheBoxName);
-      } else {
-        _cacheBox = Hive.box(_cacheBoxName);
-      }
-      Logger.location('Geocode cache initialized');
-    } catch (e) {
-      Logger.location('Error initializing geocode cache', error: e);
-    }
-  }
-
-  /// Reverse geocode coordinates to address
   Future<String> reverseGeocode(double latitude, double longitude) async {
+    final key =
+        '${latitude.toStringAsFixed(6)},${longitude.toStringAsFixed(6)}';
+    final cached = _cached(key)?['address'];
+    if (cached is String) return cached;
+
     try {
-      // Check cache first
-      final cacheKey = '${latitude.toStringAsFixed(6)},${longitude.toStringAsFixed(6)}';
-      final cached = await _getCachedAddress(cacheKey);
-      if (cached != null) {
-        Logger.location('Address retrieved from cache');
-        return cached;
+      final places = await placemarkFromCoordinates(latitude, longitude);
+      final address = places.isEmpty ? '' : _format(places.first);
+      if (address.isEmpty) {
+        throw const LocationException(message: 'No address found');
       }
-
-      Logger.location('Reverse geocoding: $latitude, $longitude');
-      final placemarks = await placemarkFromCoordinates(latitude, longitude);
-
-      if (placemarks.isEmpty) {
-        throw LocationException(message: 'No address found for coordinates');
-      }
-
-      final placemark = placemarks.first;
-      final address = _formatAddress(placemark);
-
-      // Cache the result
-      await _cacheAddress(cacheKey, address);
-
-      Logger.location('Address found: $address');
+      await _store(key, {'address': address});
       return address;
+    } on LocationException {
+      rethrow;
     } catch (e) {
-      // Check for location service errors
-      if (e.toString().contains('location service') || 
-          e.toString().contains('permission')) {
-        throw LocationException(message: 'Location services are disabled or permission denied');
-      }
-      Logger.location('Error reverse geocoding', error: e);
-      if (e is LocationException) {
-        rethrow;
-      }
       throw LocationException(
-        message: 'Failed to get address for location',
+        message: 'Reverse geocoding failed',
         originalError: e,
       );
     }
   }
 
-  /// Forward geocode address to coordinates
   Future<({double latitude, double longitude})> forwardGeocode(
     String address,
   ) async {
+    final key = 'address:${address.trim().toLowerCase()}';
+    if (_cached(key) case {
+      'latitude': final num latitude,
+      'longitude': final num longitude,
+    }) {
+      return (latitude: latitude.toDouble(), longitude: longitude.toDouble());
+    }
+
     try {
-      // Check cache first
-      final cacheKey = 'addr_${address.hashCode}';
-      final cached = await _getCachedLocation(cacheKey);
-      if (cached != null) {
-        Logger.location('Location retrieved from cache');
-        return cached;
-      }
-
-      Logger.location('Forward geocoding: $address');
       final locations = await locationFromAddress(address);
-
       if (locations.isEmpty) {
-        throw LocationException(message: 'No location found for address');
+        throw const LocationException(message: 'Address not found');
       }
-
-      final location = locations.first;
-      final result = (latitude: location.latitude, longitude: location.longitude);
-
-      // Cache the result
-      await _cacheLocation(cacheKey, result);
-
-      Logger.location('Location found: ${result.latitude}, ${result.longitude}');
-      return result;
+      final Location(:latitude, :longitude) = locations.first;
+      await _store(key, {'latitude': latitude, 'longitude': longitude});
+      return (latitude: latitude, longitude: longitude);
+    } on LocationException {
+      rethrow;
     } catch (e) {
-      // Check for location service errors
-      if (e.toString().contains('location service') || 
-          e.toString().contains('permission')) {
-        throw LocationException(message: 'Location services are disabled or permission denied');
-      }
-      Logger.location('Error forward geocoding', error: e);
-      if (e is LocationException) {
-        rethrow;
-      }
-      throw LocationException(
-        message: 'Failed to get location for address',
-        originalError: e,
-      );
+      throw LocationException(message: 'Geocoding failed', originalError: e);
     }
   }
 
-  /// Format placemark to readable address
-  String _formatAddress(Placemark placemark) {
-    final parts = <String>[];
-    if (placemark.street != null && placemark.street!.isNotEmpty) {
-      parts.add(placemark.street!);
-    }
-    if (placemark.locality != null && placemark.locality!.isNotEmpty) {
-      parts.add(placemark.locality!);
-    }
-    if (placemark.administrativeArea != null &&
-        placemark.administrativeArea!.isNotEmpty) {
-      parts.add(placemark.administrativeArea!);
-    }
-    if (placemark.postalCode != null && placemark.postalCode!.isNotEmpty) {
-      parts.add(placemark.postalCode!);
-    }
-    if (placemark.country != null && placemark.country!.isNotEmpty) {
-      parts.add(placemark.country!);
-    }
-    return parts.join(', ');
-  }
+  static String _format(Placemark place) => [
+    place.street,
+    place.locality,
+    place.administrativeArea,
+    place.postalCode,
+    place.country,
+  ].nonNulls.where((part) => part.isNotEmpty).join(', ');
 
-  /// Get cached address
-  Future<String?> _getCachedAddress(String key) async {
-    if (_cacheBox == null) await initialize();
-    final cached = _cacheBox!.get(key);
-    if (cached == null) return null;
-
-    final data = Map<String, dynamic>.from(cached);
-    final timestamp = DateTime.parse(data['timestamp'] as String);
-    if (DateTime.now().difference(timestamp) > _cacheTTL) {
-      await _cacheBox!.delete(key);
+  Map<String, dynamic>? _cached(String key) {
+    final stored = _hive.geocodeBox.get(key);
+    if (stored is! Map) return null;
+    final savedAt = DateTime.tryParse('${stored['timestamp']}');
+    if (savedAt == null ||
+        DateTime.now().difference(savedAt) > _cacheLifetime) {
       return null;
     }
-
-    return data['address'] as String;
+    return deepCastMap(stored);
   }
 
-  /// Cache address
-  Future<void> _cacheAddress(String key, String address) async {
-    if (_cacheBox == null) await initialize();
-    await _cacheBox!.put(key, {
-      'address': address,
-      'timestamp': DateTime.now().toIso8601String(),
-    });
-  }
-
-  /// Get cached location
-  Future<({double latitude, double longitude})?> _getCachedLocation(
-    String key,
-  ) async {
-    if (_cacheBox == null) await initialize();
-    final cached = _cacheBox!.get(key);
-    if (cached == null) return null;
-
-    final data = Map<String, dynamic>.from(cached);
-    final timestamp = DateTime.parse(data['timestamp'] as String);
-    if (DateTime.now().difference(timestamp) > _cacheTTL) {
-      await _cacheBox!.delete(key);
-      return null;
-    }
-
-    return (
-      latitude: (data['latitude'] as num).toDouble(),
-      longitude: (data['longitude'] as num).toDouble(),
-    );
-  }
-
-  /// Cache location
-  Future<void> _cacheLocation(
-    String key,
-    ({double latitude, double longitude}) location,
-  ) async {
-    if (_cacheBox == null) await initialize();
-    await _cacheBox!.put(key, {
-      'latitude': location.latitude,
-      'longitude': location.longitude,
-      'timestamp': DateTime.now().toIso8601String(),
-    });
-  }
-
-  /// Clear cache
-  Future<void> clearCache() async {
-    if (_cacheBox == null) await initialize();
-    await _cacheBox!.clear();
-    Logger.location('Geocode cache cleared');
-  }
+  Future<void> _store(String key, Map<String, Object> value) => _hive.geocodeBox
+      .put(key, {...value, 'timestamp': DateTime.now().toIso8601String()});
 }
-

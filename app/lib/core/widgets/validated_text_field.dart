@@ -90,7 +90,8 @@ class _ValidatedTextFieldState extends State<ValidatedTextField> {
     }
   }
 
-  bool get _isValid => _touched && _errorText == null && widget.controller.text.isNotEmpty;
+  bool get _isValid =>
+      _touched && _errorText == null && widget.controller.text.isNotEmpty;
 
   @override
   Widget build(BuildContext context) {
@@ -103,7 +104,11 @@ class _ValidatedTextFieldState extends State<ValidatedTextField> {
         onPressed: () => setState(() => _showPassword = !_showPassword),
       );
     } else if (_isValid) {
-      effectiveSuffix = Icon(Icons.check_circle, color: Colors.green.shade600, size: 20);
+      effectiveSuffix = Icon(
+        Icons.check_circle,
+        color: Colors.green.shade600,
+        size: 20,
+      );
     } else {
       effectiveSuffix = widget.suffixIcon;
     }
@@ -126,17 +131,25 @@ class _ValidatedTextFieldState extends State<ValidatedTextField> {
           decoration: InputDecoration(
             labelText: widget.label,
             hintText: widget.hint,
-            prefixIcon: widget.prefixIcon != null ? Icon(widget.prefixIcon) : null,
+            prefixIcon: widget.prefixIcon != null
+                ? Icon(widget.prefixIcon)
+                : null,
             suffixIcon: effectiveSuffix,
             errorText: _touched ? _errorText : null,
             border: OutlineInputBorder(borderRadius: BorderRadius.circular(12)),
             focusedBorder: OutlineInputBorder(
               borderRadius: BorderRadius.circular(12),
-              borderSide: BorderSide(color: theme.colorScheme.primary, width: 2),
+              borderSide: BorderSide(
+                color: theme.colorScheme.primary,
+                width: 2,
+              ),
             ),
             errorBorder: OutlineInputBorder(
               borderRadius: BorderRadius.circular(12),
-              borderSide: BorderSide(color: theme.colorScheme.error, width: 1.5),
+              borderSide: BorderSide(
+                color: theme.colorScheme.error,
+                width: 1.5,
+              ),
             ),
             focusedErrorBorder: OutlineInputBorder(
               borderRadius: BorderRadius.circular(12),
@@ -148,15 +161,16 @@ class _ValidatedTextFieldState extends State<ValidatedTextField> {
                 color: _isValid
                     ? Colors.green.shade400
                     : (_touched && _errorText != null)
-                        ? theme.colorScheme.error
-                        : theme.colorScheme.outline,
+                    ? theme.colorScheme.error
+                    : theme.colorScheme.outline,
               ),
             ),
             counterText: widget.maxLength != null
                 ? '${widget.controller.text.length}/${widget.maxLength}'
                 : null,
             counterStyle: TextStyle(
-              color: widget.maxLength != null &&
+              color:
+                  widget.maxLength != null &&
                       widget.controller.text.length > widget.maxLength!
                   ? theme.colorScheme.error
                   : theme.colorScheme.onSurface.withValues(alpha: 0.5),

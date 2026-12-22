@@ -1,4 +1,4 @@
-# Kapok
+# Kapok app
 
 ## Setup & Run
 
@@ -10,10 +10,10 @@
    - `app/ios/Runner/GoogleService-Info.plist`
    - `app/android/app/google-services.json`
 4. `flutter pub get`
-5. `flutter run` and pick a device: the iOS Simulator (iPhone), an Android
-   emulator, or Chrome (web is for development/QA only).
+5. `flutter run -t tool/demo_main.dart` to use fake data, or `flutter run` to
+   use the **production** Firebase project. Web is for development only.
 
-Full setup, build, and release notes are in `docs/12_development_notes.md`.
+Full setup, build, and release notes are in [`docs/12_development_notes.md`](../docs/12_development_notes.md).
 
 ## Identifiers
 

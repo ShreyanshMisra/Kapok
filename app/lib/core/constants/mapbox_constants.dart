@@ -44,7 +44,9 @@ class MapboxConstants {
   static String get accessToken {
     final token = dotenv.env['MAPBOX_ACCESS_TOKEN'];
     if (token == null || token.isEmpty) {
-      throw StateError('Mapbox token not configured. Call validateConfiguration() on app startup.');
+      throw StateError(
+        'Mapbox token not configured. Call validateConfiguration() on app startup.',
+      );
     }
     return token;
   }
@@ -57,6 +59,8 @@ class MapboxConstants {
       return 'mapbox/streets-v11';
     }
   }
+
+  static String get styleUri => 'mapbox://styles/$defaultStyleId';
 
   /// Private constructor to prevent instantiation
   MapboxConstants._();
