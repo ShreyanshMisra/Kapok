@@ -1,6 +1,6 @@
 # 002: Queue offline changes, and record who made them
 
-**Status:** accepted, rewritten in 1.0.0+5
+**Status:** accepted, rewritten in 1.0.0+6
 
 ## Context
 
@@ -8,7 +8,7 @@ Volunteers work where there is no signal, often on shared phones. Changes made o
 
 Firestore has its own offline queue, but it doesn't run transactions offline, can't tell the user that a change was refused, and gives no way to see what is waiting.
 
-Before 1.0.0+5, replayed changes used different code from live ones. After a restart Hive returned the queued data in a shape that failed to parse, and those changes were dropped without a word.
+Before 1.0.0+6, replayed changes used different code from live ones. After a restart Hive returned the queued data in a shape that failed to parse, and those changes were dropped without a word.
 
 ## Decision
 

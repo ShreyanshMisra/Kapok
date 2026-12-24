@@ -40,7 +40,7 @@ class HiveService {
   Future<void> initialize() async {
     await Hive.initFlutter();
     await openBoxes();
-    // Map tiles saved by builds before 1.0.0+5, which nothing reads anymore.
+    // Map tiles saved by builds before 1.0.0+6, which nothing reads anymore.
     await Hive.deleteBoxFromDisk('offline_map_tiles');
   }
 

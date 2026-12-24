@@ -1,6 +1,6 @@
 # 003: Let the Mapbox SDK store offline maps
 
-**Status:** accepted in 1.0.0+5; needs a test on a device before release
+**Status:** accepted in 1.0.0+6; needs a test on a device before release
 
 ## Context
 

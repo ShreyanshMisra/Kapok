@@ -205,7 +205,7 @@ Generated files:
 /teams/{teamId}
 /teamCodes/{code}       # invite code -> team ID
 /tasks/{taskId}
-/mapSnapshots/{userId}  # written by builds before 1.0.0+5; now only deleted
+/mapSnapshots/{userId}  # written by builds before 1.0.0+6; now only deleted
 ```
 
 Rules live in `firebase/firestore.rules`. Diff them against the live ruleset before deploying (see `12_development_notes.md`).

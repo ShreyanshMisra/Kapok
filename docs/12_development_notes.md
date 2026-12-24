@@ -289,7 +289,7 @@ CI runs the same tests against the Firestore emulator. To do that locally you ne
 firebase emulators:exec --only firestore --project demo-kapok "python3 firebase/rules_test.py --emulator"
 ```
 
-The 1.0.0+5 rules went live on 2026-12-22. Builds up to 1.0.0+4 still work with them, except that choosing Admin at sign-up fails.
+The current rules went live on 2026-12-22. Builds up to 1.0.0+5 still work with them, except that choosing Admin at sign-up fails.
 
 ### Security model
 

@@ -1,7 +1,7 @@
 #!/usr/bin/env python3
 """One-off: fill users/{uid}.teamIds from the memberIds of active teams.
 
-Before 1.0.0+5 a profile recorded only the last team joined, so someone in
+Before 1.0.0+6 a profile recorded only the last team joined, so someone in
 two teams was missing from the member list of the first. New joins maintain
 teamIds; this adds it to existing profiles.
 

@@ -1,6 +1,6 @@
 # Kapok – App Store & Google Play Readiness Evaluation
 
-**Updated:** 2026-12-22 · **Next build:** `1.0.0+5` (`app/pubspec.yaml`) · **Plan:** iOS first, then Android
+**Updated:** 2026-12-24 · **Next build:** `1.0.0+6` (`app/pubspec.yaml`) · **Plan:** iOS first, then Android
 
 This is the only place release status is kept. Update it when something changes.
 
@@ -9,13 +9,13 @@ This is the only place release status is kept. Update it when something changes.
 | Area | State |
 | --- | --- |
 | iOS identifiers, signing, privacy manifest | Done. Build 1.0.0+2 is in App Store Connect |
-| Firestore rules | Done. The 1.0.0+5 rules went live on 2026-12-22 |
+| Firestore rules | Done. The current rules went live on 2026-12-22 |
 | Admin role | Done. Nobody can choose Admin; it is granted in the Firebase console |
 | Test accounts | Change or delete them before release |
-| Offline maps | **Blocker.** Rewritten in 1.0.0+5 and never run on a device |
+| Offline maps | **Blocker.** Rewritten in 1.0.0+6 and never run on a device |
 | Privacy Policy and Terms | **Blocker.** Need legal review and a public URL. See also the deletion gap in [ADR-004](adr/004-account-deletion.md) |
 | Store listing | **Blocker.** Screenshots, description and privacy answers not started |
-| Android signing | **Blocker for Play.** The keystore doesn't exist yet, and Android has never been built for release |
+| Android signing | Done. Release bundles are built with `key.properties` and go to Play testing |
 | `teamIds` backfill | Done. Run on 2026-12-22, 20 profiles updated |
 | Separate development project | Not created. Debug builds use production |
 | Account deletion, location denied, export compliance | Done |
@@ -42,8 +42,8 @@ This is the only place release status is kept. Update it when something changes.
 
 ### Android (after iOS)
 
-1. Create the upload keystore and `app/android/key.properties` (template in `13_handoff_documentation.md`), including `MAPBOX_ACCESS_TOKEN`.
-2. First `flutter build appbundle --release` on a machine with enough disk. Confirm it's signed with the upload key (not debug) and that maps load.
+1. Done: upload keystore and `app/android/key.properties`.
+2. Confirm on a phone that maps load in the release build.
 3. Enroll in Play App Signing; upload to **internal testing** first.
 4. Data safety form, content rating, target audience, privacy policy URL, feature graphic and screenshots.
 5. Done in 1.0.0+4: `bundleRelease` fails when `key.properties` or a `pk.` Mapbox token is missing.

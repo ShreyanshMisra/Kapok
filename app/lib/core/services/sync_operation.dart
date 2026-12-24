@@ -28,7 +28,7 @@ class SyncOperation {
   SyncOperation.updateProfile(UserModel user)
     : this._('update_profile', {'data': user.toJson()});
 
-  /// Reads a stored entry. Operation names from builds before 1.0.0+5 are
+  /// Reads a stored entry. Operation names from builds before 1.0.0+6 are
   /// mapped to their current name.
   factory SyncOperation.fromStored(Map<String, dynamic> stored) {
     final name = switch (stored['operation']) {

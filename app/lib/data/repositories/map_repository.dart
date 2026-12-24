@@ -41,7 +41,7 @@ class MapRepository {
 
   Future<bool> isOfflineMode() async => !await _networkChecker.isConnected();
 
-  /// The saved region, or null. Regions from builds before 1.0.0+5 used other
+  /// The saved region, or null. Regions from builds before 1.0.0+6 used other
   /// IDs and pointed at tiles the map never read, so they don't count.
   OfflineMapRegion? get savedRegion {
     final stored = _hive.mapRegionsBox.get(_regionId);

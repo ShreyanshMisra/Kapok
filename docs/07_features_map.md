@@ -21,7 +21,7 @@ One region of about 3 miles (4.8 km) around the user, or around the last searche
 
 Web has no offline maps: Mapbox GL JS can't store regions. The reasoning is in [ADR-003](adr/003-mapbox-offline-maps.md).
 
-Offline maps have not been tested on a device since they were rewritten in 1.0.0+5. Test them before release: download, turn on airplane mode, restart the app and pan around.
+Offline maps have not been tested on a device since they were rewritten in 1.0.0+6. Test them before release: download, turn on airplane mode, restart the app and pan around.
 
 ## Web and mobile
 

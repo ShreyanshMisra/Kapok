@@ -23,7 +23,7 @@ Sign in as `leader@demo.test` with any password of six or more characters. This 
 | Firebase: `build-kapok` | Accounts, data, crash reports |
 | Mapbox | Maps. Usage is billed to this account |
 | Apple Developer: team `9M48UX3QW7` | iPhone releases |
-| Google Play Console | Android releases. Not set up yet |
+| Google Play Console | Android releases |
 | kapok@afairresolution.com | Support and legal contact in the app |
 
 Hand over passwords and signing keys through a password manager, never in this repository. Losing the Android upload key means asking Google to reset it.

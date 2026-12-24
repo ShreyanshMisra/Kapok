@@ -10,7 +10,7 @@ of truth; update it in the same PR as the changelog entry.
 
 ## [Unreleased]
 
-### Production readiness — build 1.0.0+5
+### Production readiness — build 1.0.0+6
 
 The Firestore rules for this build went live on 2026-12-22. Older builds keep working, except that choosing Admin at sign-up fails.
 

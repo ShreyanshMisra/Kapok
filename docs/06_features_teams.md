@@ -135,7 +135,7 @@ Creating and editing a team works offline. The invite code of a team created off
 
 `users/{uid}.teamIds` lists every team someone belongs to, and `teamId` the latest. The rules let teammates read a profile through either one. They check only the first five entries of `teamIds`, because rules can't loop.
 
-Profiles from before 1.0.0+5 have no `teamIds`, so people in two teams are missing from the first team's member list. `firebase/backfill_team_ids.py` filled it in on 2026-12-22.
+Profiles from before 1.0.0+6 have no `teamIds`, so people in two teams are missing from the first team's member list. `firebase/backfill_team_ids.py` filled it in on 2026-12-22.
 
 ## Firestore Structure
 
