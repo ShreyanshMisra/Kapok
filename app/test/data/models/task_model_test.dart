@@ -29,32 +29,6 @@ void main() {
       expect(testTask.status, equals(TaskStatus.pending));
     });
 
-    test('deprecated getters maintain backward compatibility', () {
-      // These deprecated fields should still work for existing code
-      expect(testTask.taskName, equals(testTask.title));
-      expect(testTask.taskDescription, equals(testTask.description));
-      expect(testTask.taskCompleted, equals(false)); // pending status
-      expect(testTask.taskSeverity, equals(4)); // high priority = 4
-    });
-
-    test('taskSeverity correctly maps priority enum to legacy int', () {
-      final lowTask = testTask.copyWith(priority: TaskPriority.low);
-      final mediumTask = testTask.copyWith(priority: TaskPriority.medium);
-      final highTask = testTask.copyWith(priority: TaskPriority.high);
-
-      expect(lowTask.taskSeverity, equals(2));
-      expect(mediumTask.taskSeverity, equals(3));
-      expect(highTask.taskSeverity, equals(4));
-    });
-
-    test('taskCompleted correctly maps status enum to legacy bool', () {
-      final pendingTask = testTask.copyWith(status: TaskStatus.pending);
-      final completedTask = testTask.copyWith(status: TaskStatus.completed);
-
-      expect(pendingTask.taskCompleted, equals(false));
-      expect(completedTask.taskCompleted, equals(true));
-    });
-
     test('copyWith preserves all fields correctly', () {
       final updatedTask = testTask.copyWith(
         title: 'Updated title',
@@ -102,7 +76,10 @@ void main() {
 
       expect(overdueTask.isOverdue, equals(true));
       expect(notOverdueTask.isOverdue, equals(false));
-      expect(completedTask.isOverdue, equals(false)); // completed tasks aren't overdue
+      expect(
+        completedTask.isOverdue,
+        equals(false),
+      ); // completed tasks aren't overdue
     });
   });
 
@@ -121,7 +98,6 @@ void main() {
       );
 
       expect(task.description, isNull);
-      expect(task.taskDescription, equals('')); // deprecated getter returns empty string
     });
 
     test('handles null optional fields', () {

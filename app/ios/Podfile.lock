@@ -1211,9 +1211,6 @@ PODS:
   - Firebase/Firestore (12.9.0):
     - Firebase/CoreOnly
     - FirebaseFirestore (~> 12.9.0)
-  - Firebase/Storage (12.9.0):
-    - Firebase/CoreOnly
-    - FirebaseStorage (~> 12.9.0)
   - firebase_analytics (12.1.3):
     - firebase_core
     - FirebaseAnalytics (= 12.9.0)
@@ -1227,10 +1224,6 @@ PODS:
     - Flutter
   - firebase_crashlytics (5.0.8):
     - Firebase/Crashlytics (= 12.9.0)
-    - firebase_core
-    - Flutter
-  - firebase_storage (13.1.0):
-    - Firebase/Storage (= 12.9.0)
     - firebase_core
     - Flutter
   - FirebaseAnalytics (12.9.0):
@@ -1315,13 +1308,6 @@ PODS:
     - nanopb (~> 3.30910.0)
     - PromisesSwift (~> 2.1)
   - FirebaseSharedSwift (12.9.0)
-  - FirebaseStorage (12.9.0):
-    - FirebaseAppCheckInterop (~> 12.9.0)
-    - FirebaseAuthInterop (~> 12.9.0)
-    - FirebaseCore (~> 12.9.0)
-    - FirebaseCoreExtension (~> 12.9.0)
-    - GoogleUtilities/Environment (~> 8.1)
-    - GTMSessionFetcher/Core (< 6.0, >= 3.4)
   - Flutter (1.0.0)
   - flutter_native_splash (2.4.3):
     - Flutter
@@ -1522,7 +1508,6 @@ DEPENDENCIES:
   - firebase_auth (from `.symlinks/plugins/firebase_auth/ios`)
   - firebase_core (from `.symlinks/plugins/firebase_core/ios`)
   - firebase_crashlytics (from `.symlinks/plugins/firebase_crashlytics/ios`)
-  - firebase_storage (from `.symlinks/plugins/firebase_storage/ios`)
   - Flutter (from `Flutter`)
   - flutter_native_splash (from `.symlinks/plugins/flutter_native_splash/ios`)
   - geocoding_ios (from `.symlinks/plugins/geocoding_ios/ios`)
@@ -1553,7 +1538,6 @@ SPEC REPOS:
     - FirebaseRemoteConfigInterop
     - FirebaseSessions
     - FirebaseSharedSwift
-    - FirebaseStorage
     - GoogleAdsOnDeviceConversion
     - GoogleAppMeasurement
     - GoogleDataTransport
@@ -1584,8 +1568,6 @@ EXTERNAL SOURCES:
     :path: ".symlinks/plugins/firebase_core/ios"
   firebase_crashlytics:
     :path: ".symlinks/plugins/firebase_crashlytics/ios"
-  firebase_storage:
-    :path: ".symlinks/plugins/firebase_storage/ios"
   Flutter:
     :path: Flutter
   flutter_native_splash:
@@ -1617,7 +1599,6 @@ SPEC CHECKSUMS:
   firebase_auth: 02c5b4d8663f270e2f843d9cf650a368e1984574
   firebase_core: 8f0a8c3aca22e29012e419ee18109b4aa021f777
   firebase_crashlytics: 4b21fc111f15e814eeab83f90a71efe3c1e9399a
-  firebase_storage: 0c12fe01694a70c9778f2bdaf3b6f7a080b84d49
   FirebaseAnalytics: cd7d01d352f3c237c9a0e31552c257cd0b0c0352
   FirebaseAppCheckInterop: 4bade10286cc977e516f75d2d8312cbdfa534789
   FirebaseAuth: 3a39f6436c21ebfd7919b698228b4f89ff94c23b
@@ -1632,7 +1613,6 @@ SPEC CHECKSUMS:
   FirebaseRemoteConfigInterop: 765ee19cd2bfa8e54937c8dae901eb634ad6787d
   FirebaseSessions: a2d06fd980431fda934c7a543901aca05fc4edcc
   FirebaseSharedSwift: 9d2fa84a46676302b89dbd5e6e62bce2fe376909
-  FirebaseStorage: 3ba2348d876c295236cdd9f408a62d3f9ff8e6b5
   Flutter: cabc95a1d2626b1b06e7179b784ebcf0c0cde467
   flutter_native_splash: df59bb2e1421aa0282cb2e95618af4dcb0c56c29
   geocoding_ios: eafacae6ad11a1eb56681f7d11df602a5fd49416
@@ -1660,6 +1640,6 @@ SPEC CHECKSUMS:
   share_plus: 8b6f8b3447e494cca5317c8c3073de39b3600d1f
   Turf: c9eb11a65d96af58cac523460fd40fec5061b081
 
-PODFILE CHECKSUM: 61cb647c22f0bb17521836e1ba525b3dde0dfdad
+PODFILE CHECKSUM: 5f1f4c3bdb3ef004bb523054983219bc35da7e8b
 
 COCOAPODS: 1.16.2

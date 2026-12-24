@@ -7,11 +7,7 @@ class PriorityStars extends StatelessWidget {
   final TaskPriority priority;
   final double size;
 
-  const PriorityStars({
-    super.key,
-    required this.priority,
-    this.size = 16,
-  });
+  const PriorityStars({super.key, required this.priority, this.size = 16});
 
   int get _starCount {
     switch (priority) {
@@ -32,11 +28,7 @@ class PriorityStars extends StatelessWidget {
       mainAxisSize: MainAxisSize.min,
       children: List.generate(
         _starCount,
-        (index) => Icon(
-          Icons.star,
-          size: size,
-          color: starColor,
-        ),
+        (index) => Icon(Icons.star, size: size, color: starColor),
       ),
     );
   }

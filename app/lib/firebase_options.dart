@@ -76,5 +76,4 @@ class DefaultFirebaseOptions {
     storageBucket: 'build-kapok.firebasestorage.app',
     measurementId: 'G-8CCHYHMX5R',
   );
-
 }

@@ -41,7 +41,9 @@ class _JoinTeamPageState extends State<JoinTeamPage> {
         WidgetsBinding.instance.addPostFrameCallback((_) {
           ScaffoldMessenger.of(context).showSnackBar(
             SnackBar(
-              content: Text(AppLocalizations.of(context).adminsHaveAccessToAllTeams),
+              content: Text(
+                AppLocalizations.of(context).adminsHaveAccessToAllTeams,
+              ),
               backgroundColor: AppColors.info,
             ),
           );
@@ -67,42 +69,26 @@ class _JoinTeamPageState extends State<JoinTeamPage> {
           if (state is TeamError) {
             ScaffoldMessenger.of(context).showSnackBar(
               SnackBar(
-                content: Text(state.message),
+                content: Text(
+                  AppLocalizations.of(context).errorMessage(state.code),
+                ),
               ),
             );
           } else if (state is TeamJoined) {
-            // Update AuthBloc with new teamId (silently, without triggering navigation)
-            final authState = context.read<AuthBloc>().state;
-            if (authState is AuthAuthenticated) {
-              // Update user profile with new teamId
-              final updatedUser = authState.user.copyWith(
-                teamId: state.team.id,
-                updatedAt: DateTime.now(),
-              );
-
-              // Update AuthBloc state directly without triggering navigation
-              context.read<AuthBloc>().add(
-                ProfileUpdateRequested(user: updatedUser),
-              );
-            }
+            context.read<AuthBloc>().add(const TeamMembershipChanged());
 
             final localizations = AppLocalizations.of(context);
             ScaffoldMessenger.of(context).showSnackBar(
               SnackBar(
                 content: Text(
-                  localizations.successfullyJoinedTeam.replaceAll(
-                    '{teamName}',
-                    state.team.teamName,
-                  ),
+                  localizations.successfullyJoinedTeam(state.team.teamName),
                 ),
                 backgroundColor: AppColors.primary,
                 duration: const Duration(seconds: 3),
               ),
             );
 
-            // Return to the home shell so the bottom navigation bar stays visible.
-            // Do NOT push `AppRouter.teams` — that route is a standalone `TeamsPage`
-            // without `HomePage`, which is why the nav bar disappeared after join.
+            // Back to the home page, which has the navigation bar.
             final navigator = Navigator.of(context);
             if (navigator.canPop()) {
               navigator.pop();
@@ -123,7 +109,11 @@ class _JoinTeamPageState extends State<JoinTeamPage> {
               crossAxisAlignment: CrossAxisAlignment.stretch,
               children: [
                 // Header
-                Icon(Icons.group_add, size: 80, color: Theme.of(context).colorScheme.primary),
+                Icon(
+                  Icons.group_add,
+                  size: 80,
+                  color: Theme.of(context).colorScheme.primary,
+                ),
                 const SizedBox(height: 24),
 
                 Text(
@@ -141,7 +131,7 @@ class _JoinTeamPageState extends State<JoinTeamPage> {
                     context,
                   ).enterTheTeamCodeProvidedByYourTeamLeader,
                   style: Theme.of(context).textTheme.bodyLarge?.copyWith(
-                    color: theme.colorScheme.onSurface.withOpacity(0.6),
+                    color: theme.colorScheme.onSurface.withValues(alpha: 0.6),
                   ),
                   textAlign: TextAlign.center,
                 ),
@@ -162,7 +152,9 @@ class _JoinTeamPageState extends State<JoinTeamPage> {
                     ),
                     focusedBorder: OutlineInputBorder(
                       borderRadius: BorderRadius.circular(12),
-                      borderSide: BorderSide(color: Theme.of(context).colorScheme.primary),
+                      borderSide: BorderSide(
+                        color: Theme.of(context).colorScheme.primary,
+                      ),
                     ),
                   ),
                   validator: (value) {
@@ -195,9 +187,11 @@ class _JoinTeamPageState extends State<JoinTeamPage> {
                 Container(
                   padding: const EdgeInsets.all(16),
                   decoration: BoxDecoration(
-                    color: AppColors.info.withOpacity(0.1),
+                    color: AppColors.info.withValues(alpha: 0.1),
                     borderRadius: BorderRadius.circular(12),
-                    border: Border.all(color: AppColors.info.withOpacity(0.3)),
+                    border: Border.all(
+                      color: AppColors.info.withValues(alpha: 0.3),
+                    ),
                   ),
                   child: Column(
                     crossAxisAlignment: CrossAxisAlignment.start,
@@ -241,7 +235,9 @@ class _JoinTeamPageState extends State<JoinTeamPage> {
                       onPressed: state is TeamLoading ? null : _handleJoinTeam,
                       style: ElevatedButton.styleFrom(
                         backgroundColor: Theme.of(context).colorScheme.primary,
-                        foregroundColor: Theme.of(context).colorScheme.onPrimary,
+                        foregroundColor: Theme.of(
+                          context,
+                        ).colorScheme.onPrimary,
                         padding: const EdgeInsets.symmetric(vertical: 16),
                         shape: RoundedRectangleBorder(
                           borderRadius: BorderRadius.circular(12),

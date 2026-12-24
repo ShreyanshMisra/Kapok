@@ -1,20 +1,30 @@
 #!/usr/bin/env python3
-"""Server-side Firestore rules tests (no emulator needed).
+"""Firestore rules tests: allow/deny cases for firebase/firestore.rules.
 
-Runs allow/deny cases for firebase/firestore.rules through the Firebase Rules
-API `projects.test` endpoint, mocking get()/exists()/getAfter()/existsAfter()
-from an in-memory world. Nothing is read from or written to the database.
+The same cases run in two places:
 
-Usage (needs `firebase login`):
     python3 firebase/rules_test.py [project-id]
+        Through the Firebase Rules API `projects.test` endpoint, with get(),
+        exists(), getAfter() and existsAfter() mocked from WORLD. Needs
+        `firebase login`. Nothing is read from or written to the database.
+
+    python3 firebase/rules_test.py --emulator
+        Against the Firestore emulator, as CI does:
+        firebase emulators:exec --only firestore --project demo-kapok \\
+            "python3 firebase/rules_test.py --emulator"
 """
+import base64
 import copy
 import json
 import os
 import sys
+import urllib.error
+import urllib.parse
 import urllib.request
 
-PROJECT = sys.argv[1] if len(sys.argv) > 1 else "build-kapok"
+EMULATOR = "--emulator" in sys.argv
+_args = [a for a in sys.argv[1:] if not a.startswith("--")]
+PROJECT = _args[0] if _args else ("demo-kapok" if EMULATOR else "build-kapok")
 RULES = os.path.join(os.path.dirname(__file__), "firestore.rules")
 DB = "/databases/(default)/documents"
 
@@ -34,6 +44,8 @@ WORLD = {
     "users/leaderB": {"userRole": "teamLeader", "teamId": "teamB"},
     "users/memberB": {"userRole": "teamMember", "teamId": "teamB"},
     "users/stranger": {"userRole": "teamMember"},
+    # Belongs to both teams; teamB is the one they joined last.
+    "users/both": {"userRole": "teamMember", "teamId": "teamB", "teamIds": ["teamA", "teamB"]},
     "teams/teamA": {
         "leaderId": "leaderA", "teamCode": "AAAAAA", "isActive": True,
         "memberIds": ["leaderA", "memberA", "member2A"], "taskIds": ["taskA"],
@@ -41,7 +53,7 @@ WORLD = {
     },
     "teams/teamB": {
         "leaderId": "leaderB", "teamCode": "BBBBBB", "isActive": True,
-        "memberIds": ["leaderB", "memberB"], "taskIds": ["taskB"],
+        "memberIds": ["leaderB", "memberB", "both"], "taskIds": ["taskB"],
         "teamName": "B",
     },
     "teamCodes/AAAAAA": {"teamId": "teamA"},
@@ -76,8 +88,9 @@ def mocks(before, after):
 CASES = []
 
 
-def case(name, expect, uid, method, path, data=None, writes=None):
-    """writes: extra {path: data|None} applied to the 'after' world (batch)."""
+def case(name, expect, uid, method, path, data=None, writes=None, claims=None):
+    """writes: extra {path: data|None} applied to the 'after' world (batch).
+    claims: custom claims in the caller's token."""
     before = copy.deepcopy(WORLD)
     after = copy.deepcopy(WORLD)
     if method in ("create", "update"):
@@ -89,7 +102,8 @@ def case(name, expect, uid, method, path, data=None, writes=None):
             after.pop(p, None)
         else:
             after[p] = d
-    req = {"auth": {"uid": uid} if uid else None,
+    auth = {"uid": uid, "token": claims or {}} if uid else None
+    req = {"auth": auth,
            "path": f"{DB}/{path}", "method": method}
     if data is not None:
         req["resource"] = {"data": data}
@@ -97,7 +111,7 @@ def case(name, expect, uid, method, path, data=None, writes=None):
           "functionMocks": mocks(before, after)}
     if path in WORLD:
         tc["resource"] = {"data": WORLD[path]}
-    CASES.append((name, tc))
+    CASES.append((name, tc, writes or {}))
 
 
 def upd(path, **changes):
@@ -130,6 +144,37 @@ case("user edits own profile", A, "memberA", "update", "users/memberA",
      upd("users/memberA", name="New"))
 case("user creates own doc", A, "newbie", "create", "users/newbie", {"userRole": "teamMember"})
 case("user creates someone else's doc", D, "newbie", "create", "users/other", {"userRole": "teamMember"})
+
+# Admin can't be self-assigned.
+case("user signs up as admin", D, "newbie", "create", "users/newbie", {"userRole": "admin"})
+case("user makes themselves admin", D, "memberA", "update", "users/memberA",
+     upd("users/memberA", userRole="admin"))
+case("user switches to team leader", A, "memberA", "update", "users/memberA",
+     upd("users/memberA", userRole="teamLeader"))
+case("admin edits own profile", A, "admin", "update", "users/admin",
+     upd("users/admin", name="Root"))
+case("admin claim reads anyone", A, "stranger", "get", "users/memberB",
+     claims={"admin": True})
+
+# Members of several teams.
+case("teammate reads member whose current team is another", A, "memberA", "get", "users/both")
+case("stranger reads member of several teams", D, "stranger", "get", "users/both")
+case("leader sets specialty of member of several teams", A, "leaderA", "update", "users/both",
+     upd("users/both", role="Medical"))
+case("leader removes member from a non-current team", A, "leaderA", "update", "users/both",
+     upd("users/both", teamIds=["teamB"], removedFromTeam="teamA"))
+case("leader removes member from their current team", A, "leaderB", "update", "users/both",
+     upd("users/both", teamId=None, teamIds=["teamA"], removedFromTeam="teamB"))
+case("leader removes member from another leader's team", D, "leaderA", "update", "users/both",
+     upd("users/both", teamId=None, teamIds=["teamA"], removedFromTeam="teamB"))
+case("leader removes member from more than their team", D, "leaderA", "update", "users/both",
+     upd("users/both", teamIds=[], removedFromTeam="teamA"))
+case("leader moves member to another team", D, "leaderA", "update", "users/memberA",
+     upd("users/memberA", teamId="teamB", removedFromTeam="teamA"))
+case("leader adds a team to a member", D, "leaderA", "update", "users/both",
+     upd("users/both", teamIds=["teamB", "teamC"], removedFromTeam="teamA"))
+case("admin detaches member when deleting a team", A, "admin", "update", "users/both",
+     upd("users/both", teamId=None, teamIds=["teamA"], removedFromTeam="teamB"))
 
 # --- teams: read ---
 case("member reads team", A, "memberA", "get", "teams/teamA")
@@ -254,30 +299,114 @@ case("own map snapshot", A, "memberA", "update", "mapSnapshots/memberA", {"x": 1
 case("other's map snapshot", D, "memberA", "get", "mapSnapshots/memberB")
 
 
-def main():
+def run_on_rules_api():
+    """Yields (passed, details) per case."""
+    with open(RULES) as f:
+        rules = f.read()
     body = {
-        "source": {"files": [{"name": "firestore.rules", "content": open(RULES).read()}]},
-        "testSuite": {"testCases": [tc for _, tc in CASES]},
+        "source": {"files": [{"name": "firestore.rules", "content": rules}]},
+        "testSuite": {"testCases": [tc for _, tc, _ in CASES]},
     }
-    req = urllib.request.Request(
-        f"https://firebaserules.googleapis.com/v1/projects/{PROJECT}:test",
-        data=json.dumps(body).encode(),
-        headers={"Authorization": f"Bearer {token()}", "Content-Type": "application/json"},
-    )
-    with urllib.request.urlopen(req) as r:
-        res = json.load(r)
+    res = http("POST", f"https://firebaserules.googleapis.com/v1/projects/{PROJECT}:test",
+               body, token())
     for issue in res.get("issues", []):
         print("ISSUE:", issue)
+    results = res.get("testResults", [])
+    if len(results) != len(CASES):
+        sys.exit(f"Got {len(results)} results for {len(CASES)} cases")
+    for result in results:
+        details = result.get("debugMessages", [])[:3]
+        if result.get("errorPosition"):
+            details.append(f"at {result['errorPosition']}")
+        yield result.get("state") == "SUCCESS", details
+
+
+def http(method, url, body=None, bearer=None):
+    headers = {"Content-Type": "application/json"}
+    if bearer:
+        headers["Authorization"] = f"Bearer {bearer}"
+    data = None if body is None else json.dumps(body).encode()
+    req = urllib.request.Request(url, method=method, data=data, headers=headers)
+    with urllib.request.urlopen(req, timeout=30) as r:
+        return json.load(r)
+
+
+# ---------------- emulator ----------------
+def firestore_value(v):
+    if isinstance(v, bool):
+        return {"booleanValue": v}
+    if isinstance(v, int):
+        return {"integerValue": str(v)}
+    if isinstance(v, str):
+        return {"stringValue": v}
+    if isinstance(v, list):
+        return {"arrayValue": {"values": [firestore_value(x) for x in v]}}
+    raise TypeError(type(v))
+
+
+def emulator_token(auth):
+    """An unsigned token, which only the emulator accepts."""
+    def part(d):
+        return base64.urlsafe_b64encode(json.dumps(d).encode()).rstrip(b"=").decode()
+    uid = auth["uid"]
+    claims = {"sub": uid, "user_id": uid, "aud": PROJECT, "iat": 0,
+              "iss": f"https://securetoken.google.com/{PROJECT}", **auth["token"]}
+    return f"{part({'alg': 'none', 'type': 'JWT'})}.{part(claims)}."
+
+
+def run_on_emulator():
+    """Yields (passed, details) per case, each on a freshly seeded database."""
+    host = "http://" + os.environ.get("FIRESTORE_EMULATOR_HOST", "127.0.0.1:8080")
+    root = f"projects/{PROJECT}{DB}"
+
+    def write(path, data):
+        name = f"{root}/{path}"
+        if data is None:
+            return {"delete": name}
+        return {"update": {"name": name,
+                           "fields": {k: firestore_value(v) for k, v in data.items()}}}
+
+    def commit(writes, bearer):
+        http("POST", f"{host}/v1/{root}:commit", {"writes": writes}, bearer)
+
+    for _, tc, extra in CASES:
+        request = tc["request"]
+        method, path = request["method"], request["path"][len(DB) + 1:]
+        http("DELETE", f"{host}/emulator/v1/{root}")
+        # A case about creating a document needs it to be absent.
+        commit([write(p, d) for p, d in WORLD.items()
+                if not (method == "create" and p == path)], "owner")
+        # A get needs a document to find, or it is a 404 whatever the rules say.
+        if path not in WORLD and method in ("get", "update"):
+            commit([write(path, {"seeded": True})], "owner")
+        bearer = emulator_token(request["auth"]) if request["auth"] else None
+        try:
+            if method == "get":
+                http("GET", f"{host}/v1/{root}/{path}", bearer=bearer)
+            elif method == "list":
+                http("GET", f"{host}/v1/{root}/{path.split('/')[0]}", bearer=bearer)
+            else:
+                data = request["resource"]["data"] if method != "delete" else None
+                commit([write(path, data), *(write(p, d) for p, d in extra.items())], bearer)
+            allowed, details = True, []
+        except urllib.error.HTTPError as e:
+            details = [e.read().decode()[:300]]
+            if e.code != 403:
+                yield False, details
+                continue
+            allowed = False
+        yield allowed == (tc["expectation"] == A), details
+
+
+def main():
     failed = 0
-    for (name, tc), result in zip(CASES, res.get("testResults", [])):
-        ok = result.get("state") == "SUCCESS"
-        failed += not ok
-        print(f"{'PASS' if ok else 'FAIL'}  [{tc['expectation']:5}] {name}")
-        if not ok:
-            for line in result.get("debugMessages", [])[:3]:
+    results = run_on_emulator() if EMULATOR else run_on_rules_api()
+    for (name, tc, _), (passed, details) in zip(CASES, results):
+        failed += not passed
+        print(f"{'PASS' if passed else 'FAIL'}  [{tc['expectation']:5}] {name}")
+        if not passed:
+            for line in details:
                 print("        ", line)
-            if result.get("errorPosition"):
-                print("         at", result["errorPosition"])
     print(f"\n{len(CASES) - failed}/{len(CASES)} passed")
     sys.exit(1 if failed else 0)
 

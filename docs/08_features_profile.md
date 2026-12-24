@@ -1,7 +1,5 @@
 # Profile & Settings Features
 
-_Last verified against the codebase: 2026-11-28._
-
 ## Overview
 
 The profile area covers the user's account, app settings, legal documents, the About/Acknowledgements pages, and account deletion. It is the fourth tab on the home screen.
@@ -59,10 +57,10 @@ Sections, top to bottom: **Location**, **Language**, **Appearance**, **Data**, *
 #### 1. Location
 | Setting | Description |
 |---------|-------------|
-| Location Services | Toggle for app location access |
+| Location Services | Turns Kapok's own use of location on or off, on this device. Off means no lookups and no position dot on the map. Turning it on asks for the phone's permission if needed, and stays off if that is refused. It shows off when the phone hasn't given permission |
 
 #### 2. Language
-English (en) or Spanish (es), chosen in a dialog, via `LanguageProvider`/`LanguageService`. Saved in the Hive settings box (`language_code`) and loaded at startup in `initializeCoreServices`; defaults to English.
+English or Spanish, chosen in a dialog and remembered by `LanguageCubit`. Defaults to English.
 
 #### 3. Appearance (Theme)
 Three options (the follow-device option is labeled "Default", not "System"):
@@ -70,12 +68,12 @@ Three options (the follow-device option is labeled "Default", not "System"):
 - Light
 - Dark
 
-Persisted via `ThemeProvider` / `ThemeService` in Hive.
+Remembered by `ThemeCubit`.
 
 #### 4. Data
 | Action | Description |
 |--------|-------------|
-| Clear Cache | Shows the approximate local cache size ("~N KB cached locally"); after confirmation calls `HiveService.clearAllData()` (tasks, teams, settings such as task filters). Device preferences are kept: theme, language, onboarding-seen and first-login flags. Data is re-fetched from Firebase on next load. |
+| Clear Cache | Shows the approximate size. Removes cached teams, tasks, downloaded maps and task filters. Keeps the user's profile, changes waiting to upload, and preferences |
 
 Analytics and crash reporting have no in-app toggle; collection defaults are applied by `AnalyticsService`. The privacy policy does not promise an in-app opt-out.
 
@@ -86,42 +84,17 @@ Analytics and crash reporting have no in-app toggle; collection defaults are app
 ### Sign Out
 
 1. Confirmation dialog
-2. Resets the Team, Task, and Map BLoCs
-3. Dispatches `SignOutRequested`
-4. Navigates to `/login`, clearing the navigation stack
+2. Unsent changes are uploaded first. If some can't be, the dialog warns that they will be lost
+3. Cached data and downloaded maps are removed from the device
+4. The app returns to Login
 
 ### Delete Account
 
-A red **Delete Account** button below Sign Out. The dialog requires typing a confirmation word, then dispatches `DeleteAccountRequested`. See [Authentication → Account Deletion Flow](04_features_authentication.md#account-deletion-flow) for the safeguards (recent sign-in, team leadership) and what is deleted vs. anonymized. On success the app returns to Login; on failure a snackbar explains why and the user stays signed in.
+A red **Delete Account** button below Sign Out. The dialog requires typing a confirmation word, then dispatches `DeleteAccountRequested`. See [Authentication → Account Deletion Flow](04_features_authentication.md#account-deletion-flow) for the safeguards (password, team leadership) and what is deleted vs. anonymized. On success the app returns to Login; on failure a snackbar explains why and the user stays signed in.
 
 ## Legal Documents
 
 `lib/core/constants/privacy_policy.dart` and `terms_of_service.dart` hold the full text plus a `lastUpdated` date (currently **2026-10-24**). Both are marked **DRAFT, pending legal review**. Contact email: **kapok@afairresolution.com**. Keep the privacy policy, `ios/Runner/PrivacyInfo.xcprivacy`, and the store privacy forms in sync. The Terms of Service are also shown during sign-up.
-
-## Providers
-
-### LanguageProvider (`lib/core/providers/language_provider.dart`)
-
-```dart
-class LanguageProvider extends ChangeNotifier {
-  Locale get currentLocale;
-  Future<void> changeLanguage(Locale locale);
-  String getLanguageName(Locale locale);
-}
-```
-
-Persists the language preference to Hive, loads it on start, and notifies listeners (rebuilds the app).
-
-### ThemeProvider (`lib/core/providers/theme_provider.dart`)
-
-```dart
-class ThemeProvider extends ChangeNotifier {
-  ThemeMode get themeMode;
-  Future<void> changeThemeMode(ThemeMode mode);
-}
-```
-
-Persists the theme preference via `ThemeService`, loads it on start, and notifies listeners.
 
 ## About Page
 
@@ -143,11 +116,7 @@ Reached from Profile → About, and shown as the landing page after a user's **f
 
 ## Acknowledgements Page
 
-`lib/app/acknowledgements_page.dart`. Credits the people who made Kapok possible. The names come from the `acknowledgementsThanksAlsoToNames` string in `app_localizations.dart` (identical English and Spanish lists; one name per line, in the client's requested order).
-
-## Data Export Service
-
-`lib/core/services/data_export_service.dart` can export tasks and teams to a JSON file and share it, but **no UI calls it** since the Export Data entry was removed from Settings.
+`lib/app/acknowledgements_page.dart`. Credits the people who made Kapok possible. The names come from `acknowledgementsThanksAlsoToNames` in `lib/l10n/` (identical English and Spanish lists; one name per line, in the client's requested order).
 
 ## Theme Configuration
 

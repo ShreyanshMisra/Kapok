@@ -7,10 +7,7 @@ import '../../../core/localization/app_localizations.dart';
 class OnboardingPage extends StatefulWidget {
   final VoidCallback onComplete;
 
-  const OnboardingPage({
-    super.key,
-    required this.onComplete,
-  });
+  const OnboardingPage({super.key, required this.onComplete});
 
   @override
   State<OnboardingPage> createState() => _OnboardingPageState();
@@ -24,37 +21,33 @@ class _OnboardingPageState extends State<OnboardingPage> {
     final l = AppLocalizations.of(context);
     return [
       OnboardingSlideData(
-      icon: Icons.medical_services,
-      iconColor: AppColors.medical,
-      title: l.onboardingWelcomeTitle,
-      description:
-          l.onboardingWelcomeBody,
-      backgroundColor: AppColors.primary,
-    ),
+        icon: Icons.medical_services,
+        iconColor: AppColors.medical,
+        title: l.onboardingWelcomeTitle,
+        description: l.onboardingWelcomeBody,
+        backgroundColor: AppColors.primary,
+      ),
       OnboardingSlideData(
-      icon: Icons.cloud_off,
-      iconColor: AppColors.online,
-      title: l.onboardingOfflineTitle,
-      description:
-          l.onboardingOfflineBody,
-      backgroundColor: AppColors.primaryDark,
-    ),
+        icon: Icons.cloud_off,
+        iconColor: AppColors.online,
+        title: l.onboardingOfflineTitle,
+        description: l.onboardingOfflineBody,
+        backgroundColor: AppColors.primaryDark,
+      ),
       OnboardingSlideData(
-      icon: Icons.groups,
-      iconColor: AppColors.teamLeader,
-      title: l.onboardingTeamsTitle,
-      description:
-          l.onboardingTeamsBody,
-      backgroundColor: AppColors.primary,
-    ),
+        icon: Icons.groups,
+        iconColor: AppColors.teamLeader,
+        title: l.onboardingTeamsTitle,
+        description: l.onboardingTeamsBody,
+        backgroundColor: AppColors.primary,
+      ),
       OnboardingSlideData(
-      icon: Icons.task_alt,
-      iconColor: AppColors.success,
-      title: l.onboardingTasksTitle,
-      description:
-          l.onboardingTasksBody,
-      backgroundColor: AppColors.primaryDark,
-    ),
+        icon: Icons.task_alt,
+        iconColor: AppColors.success,
+        title: l.onboardingTasksTitle,
+        description: l.onboardingTasksBody,
+        backgroundColor: AppColors.primaryDark,
+      ),
     ];
   }
 

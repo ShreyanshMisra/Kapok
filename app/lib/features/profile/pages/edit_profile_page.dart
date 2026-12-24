@@ -141,10 +141,12 @@ class _EditProfilePageState extends State<EditProfilePage> {
                   prefixIcon: const Icon(Icons.work_outlined),
                 ),
                 items: _professionValues
-                    .map((value) => DropdownMenuItem(
-                          value: value,
-                          child: Text(_professionLabel(localizations, value)),
-                        ))
+                    .map(
+                      (value) => DropdownMenuItem(
+                        value: value,
+                        child: Text(_professionLabel(localizations, value)),
+                      ),
+                    )
                     .toList(),
                 onChanged: _saving
                     ? null
@@ -171,7 +173,9 @@ class _EditProfilePageState extends State<EditProfilePage> {
                         width: 20,
                         child: CircularProgressIndicator(
                           strokeWidth: 2,
-                          valueColor: AlwaysStoppedAnimation<Color>(Colors.white),
+                          valueColor: AlwaysStoppedAnimation<Color>(
+                            Colors.white,
+                          ),
                         ),
                       )
                     : Text(
@@ -223,23 +227,26 @@ class _EditProfilePageState extends State<EditProfilePage> {
 
     setState(() => _saving = true);
     context.read<AuthBloc>().add(
-          ProfileUpdateRequested(
-            name: _nameController.text.trim(),
-            role: _selectedProfession,
-            onComplete: (error) {
-              if (error != null) {
-                messenger.showSnackBar(
-                  SnackBar(content: Text(error), backgroundColor: AppColors.error),
-                );
-                if (mounted) setState(() => _saving = false);
-                return;
-              }
-              messenger.showSnackBar(
-                SnackBar(content: Text(localizations.profileUpdatedSuccessfully)),
-              );
-              if (mounted) navigator.pop();
-            },
-          ),
-        );
+      ProfileUpdateRequested(
+        name: _nameController.text.trim(),
+        profession: _selectedProfession,
+        onComplete: (error) {
+          if (error != null) {
+            messenger.showSnackBar(
+              SnackBar(
+                content: Text(localizations.errorMessage(error)),
+                backgroundColor: AppColors.error,
+              ),
+            );
+            if (mounted) setState(() => _saving = false);
+            return;
+          }
+          messenger.showSnackBar(
+            SnackBar(content: Text(localizations.profileUpdatedSuccessfully)),
+          );
+          if (mounted) navigator.pop();
+        },
+      ),
+    );
   }
 }

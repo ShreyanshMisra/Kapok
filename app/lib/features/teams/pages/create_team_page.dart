@@ -11,8 +11,7 @@ import '../../auth/bloc/auth_state.dart';
 import '../bloc/team_bloc.dart';
 import '../bloc/team_event.dart';
 import '../bloc/team_state.dart';
-import '../../../data/models/team_model.dart';
-import 'package:flutter/services.dart';
+import '../widgets/team_created_dialog.dart';
 import '../../../core/widgets/kapok_logo.dart';
 
 /// Create team page for team leaders
@@ -45,7 +44,9 @@ class _CreateTeamPageState extends State<CreateTeamPage> {
         WidgetsBinding.instance.addPostFrameCallback((_) {
           ScaffoldMessenger.of(context).showSnackBar(
             SnackBar(
-              content: Text(AppLocalizations.of(context).onlyLeadersCanCreateTeams),
+              content: Text(
+                AppLocalizations.of(context).onlyLeadersCanCreateTeams,
+              ),
             ),
           );
           Navigator.of(context).pop();
@@ -70,31 +71,21 @@ class _CreateTeamPageState extends State<CreateTeamPage> {
           if (state is TeamError) {
             ScaffoldMessenger.of(context).showSnackBar(
               SnackBar(
-                content: Text(state.message),
+                content: Text(
+                  AppLocalizations.of(context).errorMessage(state.code),
+                ),
               ),
             );
           } else if (state is TeamCreated) {
-            // Show success dialog with team code first
-            // This prevents AuthBloc navigation from interfering
+            final authBloc = context.read<AuthBloc>();
             showDialog(
               context: context,
               barrierDismissible: false,
-              builder: (context) => _TeamCreatedDialog(
+              builder: (context) => TeamCreatedDialog(
                 team: state.team,
-                onDismiss: () {
-                  // Update AuthBloc after dialog is dismissed to prevent navigation conflicts
-                  final authState = context.read<AuthBloc>().state;
-                  if (authState is AuthAuthenticated) {
-                    context.read<AuthBloc>().add(
-                      ProfileUpdateRequested(
-                        user: authState.user.copyWith(
-                          teamId: state.team.id,
-                          updatedAt: DateTime.now(),
-                        ),
-                      ),
-                    );
-                  }
-                },
+                // Leaves this page for new accounts, so it has to wait until
+                // the code has been read.
+                onDismiss: () => authBloc.add(const TeamMembershipChanged()),
               ),
             );
           }
@@ -107,7 +98,11 @@ class _CreateTeamPageState extends State<CreateTeamPage> {
               crossAxisAlignment: CrossAxisAlignment.stretch,
               children: [
                 // Header
-                Icon(Icons.group_add, size: 80, color: Theme.of(context).colorScheme.primary),
+                Icon(
+                  Icons.group_add,
+                  size: 80,
+                  color: Theme.of(context).colorScheme.primary,
+                ),
                 const SizedBox(height: 24),
 
                 Text(
@@ -132,7 +127,9 @@ class _CreateTeamPageState extends State<CreateTeamPage> {
                     ),
                     focusedBorder: OutlineInputBorder(
                       borderRadius: BorderRadius.circular(12),
-                      borderSide: BorderSide(color: Theme.of(context).colorScheme.primary),
+                      borderSide: BorderSide(
+                        color: Theme.of(context).colorScheme.primary,
+                      ),
                     ),
                   ),
                   validator: Validators.validateName,
@@ -155,7 +152,9 @@ class _CreateTeamPageState extends State<CreateTeamPage> {
                     ),
                     focusedBorder: OutlineInputBorder(
                       borderRadius: BorderRadius.circular(12),
-                      borderSide: BorderSide(color: Theme.of(context).colorScheme.primary),
+                      borderSide: BorderSide(
+                        color: Theme.of(context).colorScheme.primary,
+                      ),
                     ),
                   ),
                 ),
@@ -165,9 +164,11 @@ class _CreateTeamPageState extends State<CreateTeamPage> {
                 Container(
                   padding: const EdgeInsets.all(16),
                   decoration: BoxDecoration(
-                    color: AppColors.info.withOpacity(0.1),
+                    color: AppColors.info.withValues(alpha: 0.1),
                     borderRadius: BorderRadius.circular(12),
-                    border: Border.all(color: AppColors.info.withOpacity(0.3)),
+                    border: Border.all(
+                      color: AppColors.info.withValues(alpha: 0.3),
+                    ),
                   ),
                   child: Column(
                     crossAxisAlignment: CrossAxisAlignment.start,
@@ -213,7 +214,9 @@ class _CreateTeamPageState extends State<CreateTeamPage> {
                           : _handleCreateTeam,
                       style: ElevatedButton.styleFrom(
                         backgroundColor: Theme.of(context).colorScheme.primary,
-                        foregroundColor: Theme.of(context).colorScheme.onPrimary,
+                        foregroundColor: Theme.of(
+                          context,
+                        ).colorScheme.onPrimary,
                         padding: const EdgeInsets.symmetric(vertical: 16),
                         shape: RoundedRectangleBorder(
                           borderRadius: BorderRadius.circular(12),
@@ -277,101 +280,5 @@ class _CreateTeamPageState extends State<CreateTeamPage> {
         ),
       );
     }
-  }
-}
-
-/// Dialog shown after team creation with team code
-class _TeamCreatedDialog extends StatelessWidget {
-  final TeamModel team;
-  final VoidCallback? onDismiss;
-
-  const _TeamCreatedDialog({required this.team, this.onDismiss});
-
-  @override
-  Widget build(BuildContext context) {
-    return AlertDialog(
-      title: Text(
-        AppLocalizations.of(context).teamCreatedTitle,
-        style: const TextStyle(fontSize: 24, fontWeight: FontWeight.bold),
-      ),
-      content: Column(
-        mainAxisSize: MainAxisSize.min,
-        crossAxisAlignment: CrossAxisAlignment.start,
-        children: [
-          Text(
-            AppLocalizations.of(context).teamNameValue(team.teamName),
-            style: const TextStyle(fontSize: 16, fontWeight: FontWeight.w600),
-          ),
-          const SizedBox(height: 24),
-          Text(
-            '${AppLocalizations.of(context).teamCode}:',
-            style: const TextStyle(fontSize: 14, fontWeight: FontWeight.w600),
-          ),
-          const SizedBox(height: 8),
-          Container(
-            padding: const EdgeInsets.all(16),
-            decoration: BoxDecoration(
-              color: Theme.of(context).colorScheme.primary.withOpacity(0.1),
-              borderRadius: BorderRadius.circular(8),
-              border: Border.all(color: Theme.of(context).colorScheme.primary),
-            ),
-            child: Row(
-              children: [
-                Expanded(
-                  child: SelectableText(
-                    team.teamCode,
-                    style: const TextStyle(
-                      fontSize: 24,
-                      fontWeight: FontWeight.bold,
-                      letterSpacing: 2,
-                    ),
-                  ),
-                ),
-                IconButton(
-                  icon: const Icon(Icons.copy),
-                  onPressed: () {
-                    Clipboard.setData(ClipboardData(text: team.teamCode));
-                    ScaffoldMessenger.of(context).showSnackBar(
-                      SnackBar(content: Text(AppLocalizations.of(context).teamCodeCopiedToClipboard)),
-                    );
-                  },
-                ),
-              ],
-            ),
-          ),
-          const SizedBox(height: 16),
-          Text(
-            AppLocalizations.of(context).shareCodeWithYourTeamMembers,
-            style: TextStyle(fontSize: 14, color: Theme.of(context).colorScheme.onSurface.withOpacity(0.6)),
-          ),
-        ],
-      ),
-      actions: [
-        ElevatedButton(
-          onPressed: () {
-            // Close the success dialog first.
-            Navigator.of(context).pop();
-            // Return to the home shell (keeps bottom nav + Teams tab visible).
-            // popUntil stops at /home without pushing a new route, so the
-            // IndexedStack in HomePage stays alive and the bottom nav persists.
-            Navigator.of(context).popUntil(
-              (route) =>
-                  route.settings.name == AppRouter.home || route.isFirst,
-            );
-            // Update AuthBloc after navigation to avoid conflicts.
-            Future.delayed(const Duration(milliseconds: 100), () {
-              if (context.mounted) {
-                onDismiss?.call();
-              }
-            });
-          },
-          style: ElevatedButton.styleFrom(
-            backgroundColor: Theme.of(context).colorScheme.primary,
-            foregroundColor: Theme.of(context).colorScheme.onPrimary,
-          ),
-          child: Text(AppLocalizations.of(context).ok),
-        ),
-      ],
-    );
   }
 }

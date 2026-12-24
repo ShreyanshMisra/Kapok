@@ -12,9 +12,9 @@ rules_version = '2';
 // - Leader powers apply only to the team the user actually leads
 //   (teams/{id}.leaderId), never to other teams.
 //
-// NOTE: userRole is still self-assignable (including "admin") during internal
-// testing. Lock this down before public release (see
-// docs/15_store_readiness_evaluation.md, C1).
+// - Users pick Team Member or Team Leader themselves. Admin is granted only
+//   from outside the app: an `admin: true` custom claim, or userRole set with
+//   the Admin SDK or the Firebase console.
 //
 // Before deploying, diff against the live ruleset (docs/12_development_notes.md).
 
@@ -44,9 +44,15 @@ service cloud.firestore {
     }
 
     function isAdmin() {
-      return signedIn() &&
-        exists(userPath(uid())) &&
-        get(userPath(uid())).data.get('userRole', '') in ['admin', 'Admin'];
+      return signedIn() && (
+        request.auth.token.get('admin', false) == true ||
+        (exists(userPath(uid())) &&
+         get(userPath(uid())).data.get('userRole', '') in ['admin', 'Admin']));
+    }
+
+    // userRole values users may give themselves.
+    function isSelfAssignableRole(role) {
+      return role in ['teamMember', 'teamLeader', 'TeamMember', 'TeamLeader'];
     }
 
     function hasLeaderRole(id) {
@@ -74,6 +80,25 @@ service cloud.firestore {
         get(teamPath(id)).data.leaderId == uid();
     }
 
+    // Caller shares, or leads, one of the listed teams. Rules can't loop and
+    // allow 10 document lookups per request, so only the first five count; a
+    // user's current team is checked separately through teamId.
+    function inAnyTeam(ids) {
+      return (ids.size() > 0 && inTeam(ids[0])) ||
+        (ids.size() > 1 && inTeam(ids[1])) ||
+        (ids.size() > 2 && inTeam(ids[2])) ||
+        (ids.size() > 3 && inTeam(ids[3])) ||
+        (ids.size() > 4 && inTeam(ids[4]));
+    }
+
+    function leadsAnyTeam(ids) {
+      return (ids.size() > 0 && leadsTeam(ids[0])) ||
+        (ids.size() > 1 && leadsTeam(ids[1])) ||
+        (ids.size() > 2 && leadsTeam(ids[2])) ||
+        (ids.size() > 3 && leadsTeam(ids[3])) ||
+        (ids.size() > 4 && leadsTeam(ids[4]));
+    }
+
     function changedKeys() {
       return request.resource.data.diff(resource.data).affectedKeys();
     }
@@ -81,32 +106,52 @@ service cloud.firestore {
     // ---------- users ----------
 
     match /users/{userId} {
+      // The caller takes this user out of a team they lead, named in
+      // `removedFromTeam`. Only that team may disappear from the profile.
+      function isRemovalByLeader() {
+        let team = request.resource.data.get('removedFromTeam', null);
+        let before = resource.data.get('teamId', null);
+        let after = request.resource.data.get('teamId', null);
+        return changedKeys().hasOnly(
+            ['teamId', 'teamIds', 'removedFromTeam', 'updatedAt']) &&
+          leadsTeam(team) &&
+          (after == before || (before == team && after == null)) &&
+          request.resource.data.get('teamIds', []).toSet() ==
+            resource.data.get('teamIds', []).toSet().difference([team].toSet());
+      }
+
       // Own profile, admins, and people in the same team as this user.
       allow get: if signedIn() && (
         uid() == userId ||
         isAdmin() ||
-        inTeam(resource.data.get('teamId', null))
+        inTeam(resource.data.get('teamId', null)) ||
+        inAnyTeam(resource.data.get('teamIds', []))
       );
       allow list: if isAdmin();
 
       allow create: if signedIn() &&
         uid() == userId &&
-        request.resource.data.get('userRole', 'teamMember') in
-          ['teamMember', 'teamLeader', 'admin', 'TeamMember', 'TeamLeader', 'Admin'];
+        isSelfAssignableRole(request.resource.data.get('userRole', 'teamMember'));
 
       allow update: if signedIn() && (
-        // Owner edits their own profile.
+        // Owner edits their own profile. An admin's role stays valid when it
+        // doesn't change.
         (uid() == userId &&
-         request.resource.data.get('userRole', 'teamMember') in
-           ['teamMember', 'teamLeader', 'admin', 'TeamMember', 'TeamLeader', 'Admin']) ||
-        // Admin clears teamId / sets a member's specialty.
-        (isAdmin() && changedKeys().hasOnly(['teamId', 'role', 'updatedAt'])) ||
-        // Leader of the user's current team: clear teamId (remove member,
-        // delete team) or change the member's specialty role.
-        (leadsTeam(resource.data.get('teamId', null)) && (
-          (changedKeys().hasOnly(['teamId', 'updatedAt']) &&
-           request.resource.data.get('teamId', null) == null) ||
-          changedKeys().hasOnly(['role', 'updatedAt'])))
+         (isSelfAssignableRole(request.resource.data.get('userRole', 'teamMember')) ||
+          request.resource.data.get('userRole', '') ==
+            resource.data.get('userRole', ''))) ||
+        // Admin deletes a team or sets a member's specialty.
+        (isAdmin() && changedKeys().hasOnly(
+          ['teamId', 'teamIds', 'removedFromTeam', 'role', 'updatedAt'])) ||
+        isRemovalByLeader() ||
+        // App builds before 1.0.0+5 only clear teamId when removing a member.
+        (changedKeys().hasOnly(['teamId', 'updatedAt']) &&
+         request.resource.data.get('teamId', null) == null &&
+         leadsTeam(resource.data.get('teamId', null))) ||
+        // Leader sets the specialty of a member of any of their teams.
+        (changedKeys().hasOnly(['role', 'updatedAt']) &&
+         (leadsTeam(resource.data.get('teamId', null)) ||
+          leadsAnyTeam(resource.data.get('teamIds', []))))
       );
 
       allow delete: if signedIn() && uid() == userId;
@@ -264,8 +309,8 @@ service cloud.firestore {
 
     // ---------- offline map snapshots ----------
 
-    // One document per user (keyed by uid), written by
-    // FirebaseMapSnapshotSource after each offline region refresh.
+    // Written by app builds before 1.0.0+5. Newer builds only delete the
+    // user's document along with their account.
     match /mapSnapshots/{userId} {
       allow read, write: if signedIn() && uid() == userId;
     }

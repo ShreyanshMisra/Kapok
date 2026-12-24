@@ -48,23 +48,30 @@ class _AccountRoleSwitchState extends State<AccountRoleSwitch> {
 
     setState(() => _changingRole = true);
     final messenger = ScaffoldMessenger.of(context);
-    context.read<AuthBloc>().add(UserRoleChangeRequested(
-      newRole,
-      onComplete: (error) {
-        messenger.showSnackBar(
-          error != null
-              ? SnackBar(content: Text(error), backgroundColor: AppColors.error)
-              : SnackBar(
-                  content: Text(localizations.roleChangedTo(
-                    newRole == UserRole.teamLeader
-                        ? localizations.teamLeader
-                        : localizations.teamMember,
-                  )),
-                ),
-        );
-        if (mounted) setState(() => _changingRole = false);
-      },
-    ));
+    context.read<AuthBloc>().add(
+      UserRoleChangeRequested(
+        newRole,
+        onComplete: (error) {
+          messenger.showSnackBar(
+            error != null
+                ? SnackBar(
+                    content: Text(localizations.errorMessage(error)),
+                    backgroundColor: AppColors.error,
+                  )
+                : SnackBar(
+                    content: Text(
+                      localizations.roleChangedTo(
+                        newRole == UserRole.teamLeader
+                            ? localizations.teamLeader
+                            : localizations.teamMember,
+                      ),
+                    ),
+                  ),
+          );
+          if (mounted) setState(() => _changingRole = false);
+        },
+      ),
+    );
   }
 
   @override
@@ -101,8 +108,8 @@ class _AccountRoleSwitchState extends State<AccountRoleSwitch> {
             onChanged: _changingRole
                 ? null
                 : (value) => _confirmRoleChange(
-                      value ? UserRole.teamLeader : UserRole.teamMember,
-                    ),
+                    value ? UserRole.teamLeader : UserRole.teamMember,
+                  ),
             activeThumbColor: theme.colorScheme.primary,
           ),
         ],

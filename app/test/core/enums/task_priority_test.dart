@@ -12,8 +12,11 @@ void main() {
     test('defaults to medium for unknown input', () {
       expect(TaskPriority.fromString(''), TaskPriority.medium);
       expect(TaskPriority.fromString('critical'), TaskPriority.medium);
-      expect(TaskPriority.fromString('LOW'), TaskPriority.medium,
-          reason: 'fromString is intentionally case-sensitive');
+      expect(
+        TaskPriority.fromString('LOW'),
+        TaskPriority.medium,
+        reason: 'fromString is intentionally case-sensitive',
+      );
     });
 
     test('display names are human-facing', () {

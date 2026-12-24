@@ -35,35 +35,43 @@ void main() {
 
     blocTest<AuthBloc, AuthState>(
       'saves name and profession and keeps isNewSignup',
-      setUp: () => when(() => repository.updateUserProfile(any()))
-          .thenAnswer((_) async => updated),
+      setUp: () => when(
+        () => repository.updateUserProfile(any()),
+      ).thenAnswer((_) async => updated),
       build: () => AuthBloc(authRepository: repository),
       seed: () => AuthAuthenticated(user: user, isNewSignup: true),
-      act: (bloc) => bloc.add(const ProfileUpdateRequested(
-        name: 'Alice Updated',
-        role: 'Plumbing',
-      )),
+      act: (bloc) => bloc.add(
+        const ProfileUpdateRequested(
+          name: 'Alice Updated',
+          profession: 'Plumbing',
+        ),
+      ),
       expect: () => [AuthAuthenticated(user: updated, isNewSignup: true)],
       verify: (_) {
-        final saved = verify(() => repository.updateUserProfile(captureAny()))
-            .captured
-            .single as UserModel;
+        final saved =
+            verify(
+                  () => repository.updateUserProfile(captureAny()),
+                ).captured.single
+                as UserModel;
         expect(saved.name, 'Alice Updated');
         expect(saved.role, 'Plumbing');
       },
     );
 
     test('calls onComplete(null) on success', () async {
-      when(() => repository.updateUserProfile(any()))
-          .thenAnswer((_) async => updated);
+      when(
+        () => repository.updateUserProfile(any()),
+      ).thenAnswer((_) async => updated);
       final bloc = AuthBloc(authRepository: repository)
         ..emit(AuthAuthenticated(user: user));
-      final results = <String?>[];
-      bloc.add(ProfileUpdateRequested(
-        name: 'Alice Updated',
-        role: 'Plumbing',
-        onComplete: results.add,
-      ));
+      final results = <AppErrorCode?>[];
+      bloc.add(
+        ProfileUpdateRequested(
+          name: 'Alice Updated',
+          profession: 'Plumbing',
+          onComplete: results.add,
+        ),
+      );
       await Future<void>.delayed(Duration.zero);
       await Future<void>.delayed(Duration.zero);
       expect(results, [null]);
@@ -71,38 +79,65 @@ void main() {
     });
 
     test('reports the error and leaves state untouched on failure', () async {
-      when(() => repository.updateUserProfile(any()))
-          .thenThrow(const AuthException(message: 'Failed to update profile'));
+      when(
+        () => repository.updateUserProfile(any()),
+      ).thenThrow(const AuthException(code: AppErrorCode.roleChangeFailed));
       final bloc = AuthBloc(authRepository: repository)
         ..emit(AuthAuthenticated(user: user));
-      final results = <String?>[];
-      bloc.add(ProfileUpdateRequested(name: 'X', onComplete: results.add));
+      final results = <AppErrorCode?>[];
+      bloc.add(
+        ProfileUpdateRequested(
+          name: 'X',
+          profession: 'Other',
+          onComplete: results.add,
+        ),
+      );
       await Future<void>.delayed(Duration.zero);
       await Future<void>.delayed(Duration.zero);
-      expect(results, ['Failed to update profile']);
+      expect(results, [AppErrorCode.roleChangeFailed]);
       expect(bloc.state, AuthAuthenticated(user: user));
       await bloc.close();
     });
+  });
 
-    blocTest<AuthBloc, AuthState>(
-      'full-model updates (onboarding) still clear isNewSignup',
-      setUp: () => when(() => repository.updateUserProfile(any()))
-          .thenAnswer((inv) async => inv.positionalArguments.first as UserModel),
-      build: () => AuthBloc(authRepository: repository),
-      seed: () => AuthAuthenticated(user: user, isNewSignup: true),
-      act: (bloc) => bloc.add(ProfileUpdateRequested(user: user.copyWith(teamId: 't2'))),
-      expect: () => [AuthAuthenticated(user: user.copyWith(teamId: 't2'))],
-    );
+  blocTest<AuthBloc, AuthState>(
+    'joining or creating a team ends the new-signup flow',
+    setUp: () => when(
+      () => repository.getCachedUser('u1'),
+    ).thenAnswer((_) async => user.copyWith(teamId: 't2')),
+    build: () => AuthBloc(authRepository: repository),
+    seed: () => AuthAuthenticated(user: user, isNewSignup: true),
+    act: (bloc) => bloc.add(const TeamMembershipChanged()),
+    expect: () => [AuthAuthenticated(user: user.copyWith(teamId: 't2'))],
+  );
+
+  group('SignOutRequested', () {
+    test('keeps the user signed in when signing out fails', () async {
+      when(
+        () => repository.signOut(),
+      ).thenThrow(const AuthException(code: AppErrorCode.signOutFailed));
+      final bloc = AuthBloc(authRepository: repository)
+        ..emit(AuthAuthenticated(user: user));
+      final results = <AppErrorCode?>[];
+      bloc.add(SignOutRequested(onComplete: results.add));
+      await pumpEventQueue();
+      expect(results, [AppErrorCode.signOutFailed]);
+      expect(bloc.state, AuthAuthenticated(user: user));
+      await bloc.close();
+    });
   });
 
   group('DeleteAccountRequested', () {
     test('passes the password through and reports success', () async {
-      when(() => repository.deleteAccount(password: any(named: 'password')))
-          .thenAnswer((_) async {});
+      when(
+        () => repository.deleteAccount(password: any(named: 'password')),
+      ).thenAnswer((_) async {});
       final bloc = AuthBloc(authRepository: repository)
         ..emit(AuthAuthenticated(user: user));
-      final results = <String?>[];
-      bloc.add(DeleteAccountRequested(password: 'hunter2', onComplete: results.add));
+      final results = <AppErrorCode?>[];
+      bloc.add(
+        DeleteAccountRequested(password: 'hunter2', onComplete: results.add),
+      );
       await Future<void>.delayed(Duration.zero);
       await Future<void>.delayed(Duration.zero);
       verify(() => repository.deleteAccount(password: 'hunter2')).called(1);
@@ -112,15 +147,18 @@ void main() {
     });
 
     test('keeps the user signed in and reports a wrong password', () async {
-      when(() => repository.deleteAccount(password: any(named: 'password')))
-          .thenThrow(const AuthException(message: 'Incorrect password. Please try again.'));
+      when(
+        () => repository.deleteAccount(password: any(named: 'password')),
+      ).thenThrow(const AuthException(code: AppErrorCode.wrongPassword));
       final bloc = AuthBloc(authRepository: repository)
         ..emit(AuthAuthenticated(user: user));
-      final results = <String?>[];
-      bloc.add(DeleteAccountRequested(password: 'nope', onComplete: results.add));
+      final results = <AppErrorCode?>[];
+      bloc.add(
+        DeleteAccountRequested(password: 'nope', onComplete: results.add),
+      );
       await Future<void>.delayed(Duration.zero);
       await Future<void>.delayed(Duration.zero);
-      expect(results, ['Incorrect password. Please try again.']);
+      expect(results, [AppErrorCode.wrongPassword]);
       expect(bloc.state, AuthAuthenticated(user: user));
       await bloc.close();
     });

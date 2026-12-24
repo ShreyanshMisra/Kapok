@@ -1,6 +1,5 @@
 import 'package:flutter/material.dart';
 import 'package:flutter_bloc/flutter_bloc.dart';
-import 'package:kapok_app/core/constants/terms_of_service.dart';
 import '../../../core/localization/app_localizations.dart';
 import '../../../core/utils/validators.dart';
 import '../../../core/widgets/validated_text_field.dart';
@@ -8,6 +7,7 @@ import '../../../core/enums/user_role.dart';
 import '../bloc/auth_bloc.dart';
 import '../bloc/auth_event.dart';
 import '../bloc/auth_state.dart';
+import '../widgets/terms_dialog.dart';
 import '../../../core/widgets/kapok_logo.dart';
 
 /// Sign up page for user registration
@@ -24,11 +24,11 @@ class _SignupPageState extends State<SignupPage> {
   final _emailController = TextEditingController();
   final _passwordController = TextEditingController();
   final _confirmPasswordController = TextEditingController();
-  
+
   bool _tosAgreed = false;
-  
+
   // Use enum values directly to ensure consistency
-  String _selectedAccountType = UserRole.teamMember.value; // 'teamMember'
+  String _selectedAccountType = UserRole.teamMember.value;
   String _selectedRole = 'Other';
 
   @override
@@ -59,7 +59,9 @@ class _SignupPageState extends State<SignupPage> {
             if (state is AuthError) {
               ScaffoldMessenger.of(context).showSnackBar(
                 SnackBar(
-                  content: Text(state.message),
+                  content: Text(
+                    AppLocalizations.of(context).errorMessage(state.code),
+                  ),
                 ),
               );
             }
@@ -80,7 +82,10 @@ class _SignupPageState extends State<SignupPage> {
                     label: AppLocalizations.of(context).fullName,
                     prefixIcon: Icons.person_outlined,
                     textInputAction: TextInputAction.next,
-                    validator: (v) => Validators.validateName(v, l10n: AppLocalizations.of(context)),
+                    validator: (v) => Validators.validateName(
+                      v,
+                      l10n: AppLocalizations.of(context),
+                    ),
                   ),
                   const SizedBox(height: 16),
 
@@ -91,7 +96,10 @@ class _SignupPageState extends State<SignupPage> {
                     prefixIcon: Icons.email_outlined,
                     keyboardType: TextInputType.emailAddress,
                     textInputAction: TextInputAction.next,
-                    validator: (v) => Validators.validateEmail(v, l10n: AppLocalizations.of(context)),
+                    validator: (v) => Validators.validateEmail(
+                      v,
+                      l10n: AppLocalizations.of(context),
+                    ),
                   ),
                   const SizedBox(height: 16),
 
@@ -106,16 +114,23 @@ class _SignupPageState extends State<SignupPage> {
                       ),
                       focusedBorder: OutlineInputBorder(
                         borderRadius: BorderRadius.circular(12),
-                        borderSide: BorderSide(color: theme.colorScheme.primary),
+                        borderSide: BorderSide(
+                          color: theme.colorScheme.primary,
+                        ),
                       ),
                     ),
                     items: () {
                       final localizations = AppLocalizations.of(context);
-                      // Use enum values directly to ensure they match what UserRole.fromString expects
+                      // Admin is granted outside the app; the rules refuse it here.
                       final accountTypes = [
-                        {'value': UserRole.teamMember.value, 'label': localizations.teamMember},
-                        {'value': UserRole.teamLeader.value, 'label': localizations.teamLeader},
-                        {'value': UserRole.admin.value, 'label': localizations.admin},
+                        {
+                          'value': UserRole.teamMember.value,
+                          'label': localizations.teamMember,
+                        },
+                        {
+                          'value': UserRole.teamLeader.value,
+                          'label': localizations.teamLeader,
+                        },
                       ];
                       return accountTypes.map((Map<String, String> type) {
                         return DropdownMenuItem(
@@ -131,7 +146,7 @@ class _SignupPageState extends State<SignupPage> {
                     },
                   ),
                   const SizedBox(height: 16),
-                  
+
                   // Role dropdown
                   DropdownButtonFormField<String>(
                     initialValue: _selectedRole,
@@ -143,20 +158,37 @@ class _SignupPageState extends State<SignupPage> {
                       ),
                       focusedBorder: OutlineInputBorder(
                         borderRadius: BorderRadius.circular(12),
-                        borderSide: BorderSide(color: theme.colorScheme.primary),
+                        borderSide: BorderSide(
+                          color: theme.colorScheme.primary,
+                        ),
                       ),
                     ),
                     items: () {
                       final localizations = AppLocalizations.of(context);
                       final roles = [
                         {'value': 'Medical', 'label': localizations.medical},
-                        {'value': 'Engineering', 'label': localizations.engineering},
-                        {'value': 'Carpentry', 'label': localizations.carpentry},
+                        {
+                          'value': 'Engineering',
+                          'label': localizations.engineering,
+                        },
+                        {
+                          'value': 'Carpentry',
+                          'label': localizations.carpentry,
+                        },
                         {'value': 'Plumbing', 'label': localizations.plumbing},
-                        {'value': 'Construction', 'label': localizations.construction},
-                        {'value': 'Electrical', 'label': localizations.electrical},
+                        {
+                          'value': 'Construction',
+                          'label': localizations.construction,
+                        },
+                        {
+                          'value': 'Electrical',
+                          'label': localizations.electrical,
+                        },
                         {'value': 'Supplies', 'label': localizations.supplies},
-                        {'value': 'Transportation', 'label': localizations.transportation},
+                        {
+                          'value': 'Transportation',
+                          'label': localizations.transportation,
+                        },
                         {'value': 'Other', 'label': localizations.other},
                       ];
                       return roles.map((Map<String, String> role) {
@@ -173,7 +205,7 @@ class _SignupPageState extends State<SignupPage> {
                     },
                   ),
                   const SizedBox(height: 16),
-                  
+
                   // Password field
                   ValidatedTextField(
                     controller: _passwordController,
@@ -181,7 +213,10 @@ class _SignupPageState extends State<SignupPage> {
                     prefixIcon: Icons.lock_outlined,
                     obscureText: true,
                     textInputAction: TextInputAction.next,
-                    validator: (v) => Validators.validatePassword(v, l10n: AppLocalizations.of(context)),
+                    validator: (v) => Validators.validatePassword(
+                      v,
+                      l10n: AppLocalizations.of(context),
+                    ),
                   ),
                   const SizedBox(height: 16),
 
@@ -200,14 +235,12 @@ class _SignupPageState extends State<SignupPage> {
                     },
                   ),
                   const SizedBox(height: 32),
-                  
+
                   // Sign up button
                   BlocBuilder<AuthBloc, AuthState>(
                     builder: (context, state) {
                       return ElevatedButton(
-                        onPressed: state is AuthLoading
-                            ? null
-                            : _handleSignUp,
+                        onPressed: state is AuthLoading ? null : _handleSignUp,
                         style: ElevatedButton.styleFrom(
                           backgroundColor: theme.colorScheme.primary,
                           foregroundColor: theme.colorScheme.onPrimary,
@@ -222,7 +255,9 @@ class _SignupPageState extends State<SignupPage> {
                                 width: 20,
                                 child: CircularProgressIndicator(
                                   strokeWidth: 2,
-                                  valueColor: AlwaysStoppedAnimation<Color>(Colors.white),
+                                  valueColor: AlwaysStoppedAnimation<Color>(
+                                    Colors.white,
+                                  ),
                                 ),
                               )
                             : Text(
@@ -236,7 +271,7 @@ class _SignupPageState extends State<SignupPage> {
                     },
                   ),
                   const SizedBox(height: 24),
-                  
+
                   // Terms of Service button
                   Center(
                     child: TextButton(
@@ -254,7 +289,9 @@ class _SignupPageState extends State<SignupPage> {
 
                   // Terms and conditions
                   Text(
-                    AppLocalizations.of(context).byCreatingAnAccountYouAgreeToOurTermsOfServiceAndPrivacyPolicy,
+                    AppLocalizations.of(
+                      context,
+                    ).byCreatingAnAccountYouAgreeToOurTermsOfServiceAndPrivacyPolicy,
                     style: Theme.of(context).textTheme.bodySmall?.copyWith(
                       color: theme.colorScheme.onSurface.withValues(alpha: 0.7),
                     ),
@@ -275,7 +312,11 @@ class _SignupPageState extends State<SignupPage> {
       if (!_tosAgreed) {
         ScaffoldMessenger.of(context).showSnackBar(
           SnackBar(
-            content: Text(AppLocalizations.of(context).pleaseAgreeToTheTermsOfServiceToContinue),
+            content: Text(
+              AppLocalizations.of(
+                context,
+              ).pleaseAgreeToTheTermsOfServiceToContinue,
+            ),
           ),
         );
         return;
@@ -285,143 +326,23 @@ class _SignupPageState extends State<SignupPage> {
           email: _emailController.text.trim(),
           password: _passwordController.text,
           name: _nameController.text.trim(),
-          accountType: _selectedAccountType,
-          role: _selectedRole,
+          userRole: UserRole.fromString(_selectedAccountType),
+          profession: _selectedRole,
         ),
       );
     }
   }
 
-  /// Show Terms of Service dialog
-  void _showTermsOfServiceDialog() {
-    showDialog(
-      context: context,
-      builder: (BuildContext dialogContext) {
-        bool agreed = false;
-        final dialogTheme = Theme.of(dialogContext);
-        return StatefulBuilder(
-          builder: (context, setDialogState) {
-            return AlertDialog(
-              backgroundColor: dialogTheme.dialogBackgroundColor,
-              title: Row(
-                children: [
-                  Icon(Icons.description, color: dialogTheme.colorScheme.primary),
-                  const SizedBox(width: 8),
-                  Text(
-                    AppLocalizations.of(context).termsOfService,
-                    style: TextStyle(color: dialogTheme.colorScheme.onSurface),
-                  ),
-                ],
-              ),
-              content: SizedBox(
-                width: double.maxFinite,
-                child: Column(
-                  mainAxisSize: MainAxisSize.min,
-                  crossAxisAlignment: CrossAxisAlignment.start,
-                  children: [
-                    Text(
-                      AppLocalizations.of(context).pleaseReadAndAgreeToTheFollowingTerms,
-                      style: TextStyle(
-                        fontWeight: FontWeight.bold,
-                        fontSize: 14,
-                        color: dialogTheme.colorScheme.onSurface,
-                      ),
-                    ),
-                    const SizedBox(height: 16),
-                    // Terms content in a scrollable container
-                    Container(
-                      constraints: const BoxConstraints(maxHeight: 300),
-                      decoration: BoxDecoration(
-                        border: Border.all(
-                          color: dialogTheme.colorScheme.outline.withValues(alpha: 0.3),
-                        ),
-                        borderRadius: BorderRadius.circular(8),
-                        color: dialogTheme.colorScheme.surfaceContainerHighest,
-                      ),
-                      child: SingleChildScrollView(
-                        padding: const EdgeInsets.all(12),
-                        child: Text(
-                          TermsOfService.content,
-                          style: TextStyle(
-                            fontSize: 12,
-                            height: 1.6,
-                            color: dialogTheme.colorScheme.onSurface,
-                          ),
-                        ),
-                      ),
-                    ),
-                    const SizedBox(height: 16),
-                    // Checkbox for agreement
-                    Row(
-                      children: [
-                        Checkbox(
-                          value: agreed,
-                          onChanged: (value) {
-                            setDialogState(() {
-                              agreed = value ?? false;
-                            });
-                          },
-                          activeColor: dialogTheme.colorScheme.primary,
-                        ),
-                        Expanded(
-                          child: GestureDetector(
-                            onTap: () {
-                              setDialogState(() {
-                                agreed = !agreed;
-                              });
-                            },
-                            child: Text(
-                              AppLocalizations.of(context).iHaveReadAndAgreeToTheTermsOfService,
-                              style: TextStyle(
-                                fontSize: 13,
-                                fontWeight: FontWeight.w500,
-                                color: dialogTheme.colorScheme.onSurface,
-                              ),
-                            ),
-                          ),
-                        ),
-                      ],
-                    ),
-                  ],
-                ),
-              ),
-              actions: [
-                TextButton(
-                  onPressed: () {
-                    Navigator.of(dialogContext).pop();
-                  },
-                  child: Text(
-                    AppLocalizations.of(context).cancel,
-                    style: TextStyle(color: dialogTheme.colorScheme.onSurface.withValues(alpha: 0.7)),
-                  ),
-                ),
-                ElevatedButton(
-                  onPressed: agreed
-                      ? () {
-                          Navigator.of(dialogContext).pop();
-                          setState(() {
-                            _tosAgreed = true;
-                          });
-                          ScaffoldMessenger.of(context).showSnackBar(
-                            SnackBar(
-                              content: Text(AppLocalizations.of(context).termsOfServiceAccepted),
-                              backgroundColor: dialogTheme.colorScheme.primary,
-                              duration: const Duration(seconds: 2),
-                            ),
-                          );
-                        }
-                      : null,
-                  style: ElevatedButton.styleFrom(
-                    backgroundColor: dialogTheme.colorScheme.primary,
-                    foregroundColor: dialogTheme.colorScheme.onPrimary,
-                  ),
-                  child: Text(AppLocalizations.of(context).iAgree),
-                ),
-              ],
-            );
-          },
-        );
-      },
+  Future<void> _showTermsOfServiceDialog() async {
+    final agreed = await showTermsDialog(context);
+    if (!agreed || !mounted) return;
+    setState(() => _tosAgreed = true);
+    ScaffoldMessenger.of(context).showSnackBar(
+      SnackBar(
+        content: Text(AppLocalizations.of(context).termsOfServiceAccepted),
+        backgroundColor: Theme.of(context).colorScheme.primary,
+        duration: const Duration(seconds: 2),
+      ),
     );
   }
 }

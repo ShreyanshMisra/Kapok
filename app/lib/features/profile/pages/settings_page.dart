@@ -1,13 +1,20 @@
+import 'dart:async';
+
 import 'package:flutter/material.dart';
 import 'package:flutter_bloc/flutter_bloc.dart';
-import 'package:provider/provider.dart';
 import '../../../app/legal_document_page.dart';
 import '../../../core/constants/app_colors.dart';
 import '../../../core/constants/privacy_policy.dart';
 import '../../../core/constants/terms_of_service.dart';
 import '../../../core/localization/app_localizations.dart';
-import '../../../core/providers/language_provider.dart';
-import '../../../core/providers/theme_provider.dart';
+import '../../../core/settings/language_cubit.dart';
+import '../../../core/settings/theme_cubit.dart';
+import '../../../core/utils/snackbars.dart';
+import '../../../data/repositories/map_repository.dart';
+import '../../../injection_container.dart';
+import '../../auth/bloc/auth_state.dart';
+import '../widgets/delete_account_dialog.dart';
+import '../../../core/services/geolocation_service.dart';
 import '../../../core/services/hive_service.dart';
 import '../../auth/bloc/auth_bloc.dart';
 import '../../auth/bloc/auth_event.dart';
@@ -16,8 +23,6 @@ import '../../teams/bloc/team_bloc.dart';
 import '../../teams/bloc/team_event.dart';
 import '../../tasks/bloc/task_bloc.dart';
 import '../../tasks/bloc/task_event.dart';
-import '../../map/bloc/map_bloc.dart';
-import '../../map/bloc/map_event.dart';
 import '../../../core/widgets/kapok_logo.dart';
 import '../../../core/utils/logger.dart';
 
@@ -30,19 +35,46 @@ class SettingsPage extends StatefulWidget {
 }
 
 class _SettingsPageState extends State<SettingsPage> {
-  bool _locationEnabled = true;
+  final _geolocation = sl<GeolocationService>();
+  bool _locationEnabled = false;
+  bool _changingLocation = false;
   bool _deletingAccount = false;
+  bool _signingOut = false;
 
-  int _estimateStorageKB() {
+  @override
+  void initState() {
+    super.initState();
+    unawaited(_loadLocationAccess());
+  }
+
+  Future<void> _loadLocationAccess() async {
+    final hasAccess = await _geolocation.hasAccess();
+    if (mounted) setState(() => _locationEnabled = hasAccess);
+  }
+
+  Future<void> _setLocationEnabled(bool value) async {
+    setState(() => _changingLocation = true);
     try {
-      final hive = HiveService.instance;
-      final taskCount = hive.tasksBox.length;
-      final teamCount = hive.teamsBox.length;
-      // Rough estimate: ~2 KB per task, ~1 KB per team
-      return (taskCount * 2) + (teamCount * 1);
-    } catch (_) {
-      return 0;
+      await (value ? _geolocation.turnOn() : _geolocation.turnOff());
+      if (mounted) setState(() => _locationEnabled = value);
+    } on LocationUnavailableException catch (e) {
+      if (!mounted) return;
+      final l = AppLocalizations.of(context);
+      showMessage(context, switch (e.reason) {
+        LocationFailure.servicesOff => l.locationServicesDisabled,
+        LocationFailure.denied => l.locationPermissionDenied,
+        LocationFailure.deniedForever => l.allowLocationInPhoneSettings,
+        _ => l.couldNotGetCurrentLocation,
+      });
+    } finally {
+      if (mounted) setState(() => _changingLocation = false);
     }
+  }
+
+  /// Roughly 2 KB per task and 1 KB per team.
+  int _estimateStorageKB() {
+    final hive = sl<HiveService>();
+    return hive.tasksBox.length * 2 + hive.teamsBox.length;
   }
 
   @override
@@ -62,77 +94,47 @@ class _SettingsPageState extends State<SettingsPage> {
         padding: const EdgeInsets.all(16),
         children: [
           // Location section
-          _buildSection(
-            AppLocalizations.of(context).location,
-            [
-              SwitchListTile(
-                title: Text(AppLocalizations.of(context).locationServices),
-                subtitle: Text(AppLocalizations.of(context).allowAppToAccessYourLocationForTaskMapping),
-                value: _locationEnabled,
-                onChanged: (value) {
-                  setState(() {
-                    _locationEnabled = value;
-                  });
-                },
-                activeThumbColor: Theme.of(context).colorScheme.primary,
+          _buildSection(AppLocalizations.of(context).location, [
+            SwitchListTile(
+              title: Text(AppLocalizations.of(context).locationServices),
+              subtitle: Text(
+                AppLocalizations.of(
+                  context,
+                ).allowAppToAccessYourLocationForTaskMapping,
               ),
-            ],
-          ),
+              value: _locationEnabled,
+              onChanged: _changingLocation ? null : _setLocationEnabled,
+              activeThumbColor: Theme.of(context).colorScheme.primary,
+            ),
+          ]),
           const SizedBox(height: 16),
 
           // Language section
           _buildSection(AppLocalizations.of(context).language, [
-            Consumer<LanguageProvider>(
-              builder: (context, languageProvider, _) {
-                final currentLocale = languageProvider.currentLocale;
-                final languageName = languageProvider.getLanguageName(
-                  currentLocale,
-                );
-                final localizations = AppLocalizations.of(context);
-                return ListTile(
-                  title: Text(localizations.language),
-                  subtitle: Text(languageName),
-                  trailing: const Icon(Icons.chevron_right),
-                  onTap: () {
-                    _showLanguageDialog(context, languageProvider);
-                  },
-                );
-              },
+            ListTile(
+              title: Text(AppLocalizations.of(context).language),
+              subtitle: Text(switch (context
+                  .watch<LanguageCubit>()
+                  .state
+                  .languageCode) {
+                'es' => AppLocalizations.of(context).spanish,
+                _ => AppLocalizations.of(context).english,
+              }),
+              trailing: const Icon(Icons.chevron_right),
+              onTap: _showLanguageDialog,
             ),
           ]),
           const SizedBox(height: 16),
 
           // Theme section
-          _buildSection(
-            AppLocalizations.of(context).appearance,
-            [
-              Consumer<ThemeProvider>(
-                builder: (context, themeProvider, _) {
-                  final currentMode = themeProvider.themeMode;
-                  String themeText;
-                  switch (currentMode) {
-                    case ThemeMode.light:
-                      themeText = AppLocalizations.of(context).light;
-                      break;
-                    case ThemeMode.dark:
-                      themeText = AppLocalizations.of(context).dark;
-                      break;
-                    case ThemeMode.system:
-                    themeText = AppLocalizations.of(context).system;
-                      break;
-                  }
-                  return ListTile(
-                    title: Text(AppLocalizations.of(context).theme),
-                    subtitle: Text(themeText),
-                    trailing: const Icon(Icons.chevron_right),
-                    onTap: () {
-                      _showThemeDialog(context, themeProvider);
-                    },
-                  );
-                },
-              ),
-            ],
-          ),
+          _buildSection(AppLocalizations.of(context).appearance, [
+            ListTile(
+              title: Text(AppLocalizations.of(context).theme),
+              subtitle: Text(_themeName(context.watch<ThemeCubit>().state)),
+              trailing: const Icon(Icons.chevron_right),
+              onTap: _showThemeDialog,
+            ),
+          ]),
           const SizedBox(height: 16),
 
           // Data section
@@ -141,8 +143,13 @@ class _SettingsPageState extends State<SettingsPage> {
               leading: const Icon(Icons.delete_sweep),
               title: Text(AppLocalizations.of(context).clearCache),
               subtitle: Text(
-                AppLocalizations.of(context).cachedLocallyKB(_estimateStorageKB()),
-                style: TextStyle(color: theme.colorScheme.onSurface.withOpacity(0.6), fontSize: 14),
+                AppLocalizations.of(
+                  context,
+                ).cachedLocallyKB(_estimateStorageKB()),
+                style: TextStyle(
+                  color: theme.colorScheme.onSurface.withValues(alpha: 0.6),
+                  fontSize: 14,
+                ),
               ),
               trailing: const Icon(Icons.chevron_right),
               onTap: _showClearCacheDialog,
@@ -162,7 +169,7 @@ class _SettingsPageState extends State<SettingsPage> {
               child: Text(
                 AppLocalizations.of(context).builtWithLove,
                 style: TextStyle(
-                  color: theme.colorScheme.onSurface.withOpacity(0.6),
+                  color: theme.colorScheme.onSurface.withValues(alpha: 0.6),
                   fontSize: 14,
                 ),
               ),
@@ -189,7 +196,7 @@ class _SettingsPageState extends State<SettingsPage> {
           SizedBox(
             width: double.infinity,
             child: ElevatedButton.icon(
-              onPressed: () => _showSignOutDialog(),
+              onPressed: _signingOut ? null : _showSignOutDialog,
               icon: const Icon(Icons.logout),
               label: Text(AppLocalizations.of(context).signOut.toUpperCase()),
               style: ElevatedButton.styleFrom(
@@ -259,141 +266,74 @@ class _SettingsPageState extends State<SettingsPage> {
     );
   }
 
-  /// Show language selection dialog
-  void _showLanguageDialog(
-    BuildContext context,
-    LanguageProvider languageProvider,
-  ) {
-    final currentLocale = languageProvider.currentLocale;
-    showDialog(
-      context: context,
-      builder: (context) {
-        final dialogLocalizations = AppLocalizations.of(context);
-        return AlertDialog(
-          title: Text(dialogLocalizations.language),
-          content: Column(
-            mainAxisSize: MainAxisSize.min,
-            children: [
-              RadioListTile<Locale>(
-                title: Text(dialogLocalizations.english),
-                value: const Locale('en'),
-                groupValue: currentLocale,
-                onChanged: (value) async {
-                  if (value != null) {
-                    await languageProvider.changeLanguage(value);
-                    if (context.mounted) {
-                      Navigator.of(context).pop();
-                      // The tree hasn't rebuilt in the new locale yet, so
-                      // build the message from the chosen locale directly.
-                      final newLocalizations = AppLocalizations(value);
-                      ScaffoldMessenger.of(context).showSnackBar(
-                        SnackBar(
-                          content: Text(
-                            '${newLocalizations.language}: ${newLocalizations.english}',
-                          ),
-                          duration: const Duration(seconds: 2),
-                        ),
-                      );
-                    }
-                  }
-                },
-              ),
-              RadioListTile<Locale>(
-                title: Text(dialogLocalizations.spanish),
-                value: const Locale('es'),
-                groupValue: currentLocale,
-                onChanged: (value) async {
-                  if (value != null) {
-                    await languageProvider.changeLanguage(value);
-                    if (context.mounted) {
-                      Navigator.of(context).pop();
-                      final newLocalizations = AppLocalizations(value);
-                      ScaffoldMessenger.of(context).showSnackBar(
-                        SnackBar(
-                          content: Text(
-                            '${newLocalizations.language}: ${newLocalizations.spanish}',
-                          ),
-                          duration: const Duration(seconds: 2),
-                        ),
-                      );
-                    }
-                  }
-                },
-              ),
-            ],
-          ),
-          actions: [
-            TextButton(
-              onPressed: () => Navigator.of(context).pop(),
-              child: Text(dialogLocalizations.close),
-            ),
-          ],
-        );
-      },
-    );
+  String _themeName(ThemeMode mode) {
+    final l = AppLocalizations.of(context);
+    return switch (mode) {
+      ThemeMode.system => l.system,
+      ThemeMode.light => l.light,
+      ThemeMode.dark => l.dark,
+    };
   }
 
-  /// Show theme selection dialog
-  void _showThemeDialog(BuildContext context, ThemeProvider themeProvider) {
-    final localizations = AppLocalizations.of(context);
-    final currentMode = themeProvider.themeMode;
-    showDialog(
-      context: context,
-      builder: (dialogContext) => AlertDialog(
-        title: Text(localizations.selectTheme),
-        content: Column(
+  Future<void> _showLanguageDialog() async {
+    final cubit = context.read<LanguageCubit>();
+    final l = AppLocalizations.of(context);
+    final locale = await _pick(
+      title: l.language,
+      closeLabel: l.close,
+      selected: cubit.state,
+      options: {const Locale('en'): l.english, const Locale('es'): l.spanish},
+    );
+    if (locale == null) return;
+    await cubit.setLanguage(locale);
+    if (!mounted) return;
+    // The page hasn't rebuilt in the new language yet.
+    final chosen = lookupAppLocalizations(locale);
+    final name = locale.languageCode == 'es' ? chosen.spanish : chosen.english;
+    showMessage(context, '${chosen.language}: $name');
+  }
+
+  Future<void> _showThemeDialog() async {
+    final cubit = context.read<ThemeCubit>();
+    final l = AppLocalizations.of(context);
+    final mode = await _pick(
+      title: l.selectTheme,
+      closeLabel: l.cancel,
+      selected: cubit.state,
+      options: {for (final mode in ThemeMode.values) mode: _themeName(mode)},
+    );
+    if (mode != null) await cubit.setMode(mode);
+  }
+
+  /// Returns the option the user picks, or null if they close the dialog.
+  Future<T?> _pick<T>({
+    required String title,
+    required String closeLabel,
+    required T selected,
+    required Map<T, String> options,
+  }) => showDialog<T>(
+    context: context,
+    builder: (context) => AlertDialog(
+      title: Text(title),
+      content: RadioGroup<T>(
+        groupValue: selected,
+        onChanged: (value) => Navigator.of(context).pop(value),
+        child: Column(
           mainAxisSize: MainAxisSize.min,
           children: [
-            RadioListTile<ThemeMode>(
-              title: Text(localizations.system),
-              value: ThemeMode.system,
-              groupValue: currentMode,
-              onChanged: (value) async {
-                if (value != null) {
-                  await themeProvider.changeThemeMode(value);
-                  if (dialogContext.mounted) {
-                    Navigator.of(dialogContext).pop();
-                  }
-                }
-              },
-            ),
-            RadioListTile<ThemeMode>(
-              title: Text(localizations.light),
-              value: ThemeMode.light,
-              groupValue: currentMode,
-              onChanged: (value) async {
-                if (value != null) {
-                  await themeProvider.changeThemeMode(value);
-                  if (dialogContext.mounted) {
-                    Navigator.of(dialogContext).pop();
-                  }
-                }
-              },
-            ),
-            RadioListTile<ThemeMode>(
-              title: Text(localizations.dark),
-              value: ThemeMode.dark,
-              groupValue: currentMode,
-              onChanged: (value) async {
-                if (value != null) {
-                  await themeProvider.changeThemeMode(value);
-                  if (dialogContext.mounted) {
-                    Navigator.of(dialogContext).pop();
-                  }
-                }
-              },
-            ),
+            for (final MapEntry(key: value, value: label) in options.entries)
+              RadioListTile<T>(title: Text(label), value: value),
           ],
         ),
-        actions: [
-          TextButton(
-            onPressed: () => Navigator.of(dialogContext).pop(),
-            child: Text(localizations.cancel),
-          ),
-        ],
       ),
-    );
-  }
+      actions: [
+        TextButton(
+          onPressed: () => Navigator.of(context).pop(),
+          child: Text(closeLabel),
+        ),
+      ],
+    ),
+  );
 
   /// Show clear cache dialog
   void _showClearCacheDialog() {
@@ -403,42 +343,44 @@ class _SettingsPageState extends State<SettingsPage> {
       context: context,
       builder: (ctx) => AlertDialog(
         title: Text(localizations.clearCache),
-        content: Text(
-          localizations.clearCacheConfirmBody('$sizeKB'),
-        ),
+        content: Text(localizations.clearCacheConfirmBody('$sizeKB')),
         actions: [
           TextButton(
             onPressed: () => Navigator.of(ctx).pop(),
             child: Text(localizations.cancel),
           ),
           ElevatedButton(
-            onPressed: () async {
+            onPressed: () {
               Navigator.of(ctx).pop();
-              try {
-                await HiveService.instance.clearAllData();
-                if (!mounted) return;
-                context.read<TaskBloc>().add(TaskReset());
-                context.read<TeamBloc>().add(TeamReset());
-                if (mounted) {
-                  ScaffoldMessenger.of(context).showSnackBar(
-                    SnackBar(content: Text(localizations.cacheClearedSuccessfully)),
-                  );
-                }
-              } catch (e) {
-                Logger.error('Failed to clear cache', tag: 'SETTINGS', error: e);
-                if (mounted) {
-                  ScaffoldMessenger.of(context).showSnackBar(
-                    SnackBar(content: Text(localizations.clearCacheFailed), backgroundColor: AppColors.error),
-                  );
-                }
-              }
+              _clearCache();
             },
-            style: ElevatedButton.styleFrom(backgroundColor: Theme.of(context).colorScheme.primary),
+            style: ElevatedButton.styleFrom(
+              backgroundColor: Theme.of(context).colorScheme.primary,
+            ),
             child: Text(localizations.clear),
           ),
         ],
       ),
     );
+  }
+
+  Future<void> _clearCache() async {
+    final l = AppLocalizations.of(context);
+    final auth = context.read<AuthBloc>().state;
+    final userId = auth is AuthAuthenticated ? auth.user.id : null;
+    try {
+      await sl<HiveService>().clearCache(keepUserId: userId);
+      await sl<MapRepository>().clear();
+    } catch (e) {
+      Logger.error('Failed to clear cache', tag: 'SETTINGS', error: e);
+      if (mounted) showMessage(context, l.clearCacheFailed);
+      return;
+    }
+    if (!mounted) return;
+    context.read<TaskBloc>().add(const TaskReset());
+    context.read<TeamBloc>().add(const TeamReset());
+    setState(() {});
+    showMessage(context, l.cacheClearedSuccessfully);
   }
 
   void _showPrivacyPolicy() {
@@ -469,10 +411,9 @@ class _SettingsPageState extends State<SettingsPage> {
   /// destroying their account. The password re-authenticates the session,
   /// which Firebase Auth requires before deleting a long-lived sign-in.
   Future<void> _showDeleteAccountDialog() async {
-    final localizations = AppLocalizations.of(context);
     final password = await showDialog<String>(
       context: context,
-      builder: (_) => _DeleteAccountDialog(localizations: localizations),
+      builder: (_) => const DeleteAccountDialog(),
     );
     if (password == null || password.isEmpty || !mounted) return;
     _performAccountDeletion(password);
@@ -481,152 +422,40 @@ class _SettingsPageState extends State<SettingsPage> {
   void _performAccountDeletion(String password) {
     final messenger = ScaffoldMessenger.of(context);
     final localizations = AppLocalizations.of(context);
-    // Team/Task/Map BLoCs are reset by KapokApp's auth listener once the
-    // account is gone (AuthUnauthenticated); a refused deletion keeps them.
-    // On success, KapokApp's auth listener routes to /login on
-    // AuthUnauthenticated.
+    // KapokApp resets the BLoCs and opens the login page once the account is
+    // gone.
     setState(() => _deletingAccount = true);
-    context.read<AuthBloc>().add(DeleteAccountRequested(
-      password: password,
-      onComplete: (error) {
-        if (error == null) {
+    context.read<AuthBloc>().add(
+      DeleteAccountRequested(
+        password: password,
+        onComplete: (error) {
+          if (error == null) {
+            messenger.showSnackBar(
+              SnackBar(content: Text(localizations.deleteAccountSuccess)),
+            );
+            return;
+          }
           messenger.showSnackBar(
-            SnackBar(content: Text(localizations.deleteAccountSuccess)),
+            SnackBar(
+              content: Text(localizations.errorMessage(error)),
+              backgroundColor: AppColors.error,
+            ),
           );
-          return;
-        }
-        messenger.showSnackBar(
-          SnackBar(content: Text(error), backgroundColor: AppColors.error),
-        );
-        if (mounted) setState(() => _deletingAccount = false);
-      },
-    ));
+          if (mounted) setState(() => _deletingAccount = false);
+        },
+      ),
+    );
   }
 
-  /// Show sign out confirmation dialog
   void _showSignOutDialog() {
     confirmAndSignOut(
       context,
-      onConfirmed: () {
-        // Reset BLoCs first to stop the map and clear state.
-        try {
-          context.read<TeamBloc>().add(TeamReset());
-          context.read<TaskBloc>().add(TaskReset());
-          context.read<MapBloc>().add(MapReset());
-        } catch (_) {}
+      onStarted: () => setState(() => _signingOut = true),
+      onComplete: (error) {
+        if (!mounted) return;
+        setState(() => _signingOut = false);
+        if (error != null) showError(context, error);
       },
-    ).then((signedOut) {
-      if (signedOut && mounted) {
-        Navigator.of(context).pushNamedAndRemoveUntil('/login', (r) => false);
-      }
-    });
-  }
-}
-
-/// Confirmation dialog for account deletion. Pops with the entered password
-/// once the user has typed the confirmation word, or null if cancelled.
-class _DeleteAccountDialog extends StatefulWidget {
-  const _DeleteAccountDialog({required this.localizations});
-
-  final AppLocalizations localizations;
-
-  @override
-  State<_DeleteAccountDialog> createState() => _DeleteAccountDialogState();
-}
-
-class _DeleteAccountDialogState extends State<_DeleteAccountDialog> {
-  final _confirmController = TextEditingController();
-  final _passwordController = TextEditingController();
-  bool _obscurePassword = true;
-
-  bool get _canConfirm =>
-      _confirmController.text.trim() ==
-          widget.localizations.deleteAccountConfirmWord &&
-      _passwordController.text.isNotEmpty;
-
-  @override
-  void dispose() {
-    _confirmController.dispose();
-    _passwordController.dispose();
-    super.dispose();
-  }
-
-  void _submit() {
-    if (_canConfirm) Navigator.of(context).pop(_passwordController.text);
-  }
-
-  @override
-  Widget build(BuildContext context) {
-    final l = widget.localizations;
-    return AlertDialog(
-      title: Text(l.deleteAccountWarningTitle),
-      content: SingleChildScrollView(
-        child: Column(
-          mainAxisSize: MainAxisSize.min,
-          crossAxisAlignment: CrossAxisAlignment.start,
-          children: [
-            Text(l.deleteAccountWarningBody),
-            const SizedBox(height: 16),
-            Text(
-              l.deleteAccountPasswordPrompt,
-              style: const TextStyle(fontWeight: FontWeight.w600),
-            ),
-            const SizedBox(height: 8),
-            TextField(
-              controller: _passwordController,
-              obscureText: _obscurePassword,
-              autocorrect: false,
-              enableSuggestions: false,
-              decoration: InputDecoration(
-                hintText: l.password,
-                border: const OutlineInputBorder(),
-                suffixIcon: IconButton(
-                  icon: Icon(
-                    _obscurePassword ? Icons.visibility : Icons.visibility_off,
-                  ),
-                  onPressed: () =>
-                      setState(() => _obscurePassword = !_obscurePassword),
-                ),
-              ),
-              onChanged: (_) => setState(() {}),
-            ),
-            const SizedBox(height: 16),
-            Text(
-              l.deleteAccountConfirmPrompt,
-              style: const TextStyle(fontWeight: FontWeight.w600),
-            ),
-            const SizedBox(height: 8),
-            TextField(
-              controller: _confirmController,
-              autocorrect: false,
-              enableSuggestions: false,
-              decoration: InputDecoration(
-                hintText: l.deleteAccountConfirmWord,
-                border: const OutlineInputBorder(),
-              ),
-              onChanged: (_) => setState(() {}),
-              onSubmitted: (_) => _submit(),
-            ),
-          ],
-        ),
-      ),
-      actions: [
-        TextButton(
-          onPressed: () => Navigator.of(context).pop(),
-          child: Text(l.cancel),
-        ),
-        ElevatedButton.icon(
-          onPressed: _canConfirm ? _submit : null,
-          icon: const Icon(Icons.delete_forever),
-          label: Text(l.deleteAccount.toUpperCase()),
-          style: ElevatedButton.styleFrom(
-            backgroundColor: AppColors.error,
-            foregroundColor: Colors.white,
-            disabledBackgroundColor: AppColors.error.withValues(alpha: 0.4),
-            disabledForegroundColor: Colors.white,
-          ),
-        ),
-      ],
     );
   }
 }

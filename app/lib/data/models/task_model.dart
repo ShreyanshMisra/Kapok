@@ -3,8 +3,38 @@ import 'package:json_annotation/json_annotation.dart';
 import '../../core/enums/task_status.dart';
 import '../../core/enums/task_priority.dart';
 import '../../core/enums/task_category.dart';
+import '../../core/utils/json_map.dart';
 
 part 'task_model.g.dart';
+
+/// Marks a copyWith argument that wasn't passed, as opposed to passed as null.
+const Object _unset = Object();
+
+GeoPoint _geoFromJson(dynamic value) => switch (value) {
+  final GeoPoint point => point,
+  final Map map => GeoPoint(
+    (map['latitude'] as num).toDouble(),
+    (map['longitude'] as num).toDouble(),
+  ),
+  _ => const GeoPoint(0, 0),
+};
+
+Map<String, double> _geoToJson(GeoPoint point) => {
+  'latitude': point.latitude,
+  'longitude': point.longitude,
+};
+
+TaskStatus _statusFromJson(dynamic v) =>
+    TaskStatus.fromString(v as String? ?? 'pending');
+String _statusToJson(TaskStatus v) => v.value;
+
+TaskPriority _priorityFromJson(dynamic v) =>
+    TaskPriority.fromString(v as String? ?? 'medium');
+String _priorityToJson(TaskPriority v) => v.value;
+
+TaskCategory _categoryFromJson(dynamic v) =>
+    TaskCategory.fromString(v as String? ?? 'other');
+String _categoryToJson(TaskCategory v) => v.value;
 
 @JsonSerializable()
 class TaskModel {
@@ -14,10 +44,14 @@ class TaskModel {
   final String createdBy; // userId of creator
   final String? assignedTo; // userId or null for unassigned
   final String teamId; // Required, foreign key to team
+  @JsonKey(fromJson: _geoFromJson, toJson: _geoToJson)
   final GeoPoint geoLocation; // Required, latitude and longitude
   final String? address; // Human-readable address, auto-reverse-geocoded
+  @JsonKey(fromJson: _statusFromJson, toJson: _statusToJson)
   final TaskStatus status; // Enum: Pending, InProgress, Completed
+  @JsonKey(fromJson: _priorityFromJson, toJson: _priorityToJson)
   final TaskPriority priority; // Enum: Low, Medium, High
+  @JsonKey(fromJson: _categoryFromJson, toJson: _categoryToJson)
   final TaskCategory category; // Enum: Medical, Engineering, etc.
   final DateTime? dueDate; // Optional
   final DateTime createdAt;
@@ -44,61 +78,10 @@ class TaskModel {
     this.statusHistory = const [],
   });
 
-  factory TaskModel.fromJson(Map<String, dynamic> json) {
-    final jsonCopy = Map<String, dynamic>.from(json);
+  factory TaskModel.fromJson(Map<String, dynamic> json) =>
+      _$TaskModelFromJson(deepCastMap(json));
 
-    // Convert geoLocation map to GeoPoint
-    if (jsonCopy['geoLocation'] is Map) {
-      final geo = jsonCopy['geoLocation'] as Map<String, dynamic>;
-      jsonCopy['geoLocation'] = GeoPoint(
-        (geo['latitude'] as num).toDouble(),
-        (geo['longitude'] as num).toDouble(),
-      );
-    }
-
-    // Convert status string to enum
-    if (jsonCopy['status'] is String) {
-      jsonCopy['status'] = TaskStatus.fromString(jsonCopy['status']).value;
-    }
-
-    // Convert priority string to enum
-    if (jsonCopy['priority'] is String) {
-      jsonCopy['priority'] = TaskPriority.fromString(
-        jsonCopy['priority'],
-      ).value;
-    }
-
-    // Convert category string to enum
-    if (jsonCopy['category'] is String) {
-      jsonCopy['category'] = TaskCategory.fromString(
-        jsonCopy['category'],
-      ).value;
-    }
-
-    // Convert statusHistory
-    if (jsonCopy['statusHistory'] is List) {
-      jsonCopy['statusHistory'] = (jsonCopy['statusHistory'] as List)
-          .map((e) => Map<String, dynamic>.from(e as Map))
-          .toList();
-    }
-
-    return _$TaskModelFromJson(jsonCopy);
-  }
-
-  Map<String, dynamic> toJson() {
-    final json = _$TaskModelToJson(this);
-    // Convert enum to string for JSON
-    json['status'] = status.value;
-    json['priority'] = priority.value;
-    json['category'] = category.value;
-    // Convert GeoPoint to map for JSON
-    json['geoLocation'] = {
-      'latitude': geoLocation.latitude,
-      'longitude': geoLocation.longitude,
-    };
-    json['statusHistory'] = statusHistory;
-    return json;
-  }
+  Map<String, dynamic> toJson() => _$TaskModelToJson(this);
 
   factory TaskModel.fromFirestore(DocumentSnapshot doc) {
     final data = doc.data() as Map<String, dynamic>;
@@ -107,7 +90,7 @@ class TaskModel {
     if (data['geoLocation'] is GeoPoint) {
       geoPoint = data['geoLocation'] as GeoPoint;
     } else if (data['geoLocation'] is Map) {
-      final geo = data['geoLocation'] as Map<String, dynamic>;
+      final geo = data['geoLocation'] as Map;
       geoPoint = GeoPoint(
         (geo['latitude'] as num).toDouble(),
         (geo['longitude'] as num).toDouble(),
@@ -135,14 +118,13 @@ class TaskModel {
       priority: TaskPriority.fromString(
         data['priority'] as String? ?? 'medium',
       ),
-      category: TaskCategory.fromString(
-        data['category'] as String? ?? 'other',
-      ),
+      category: TaskCategory.fromString(data['category'] as String? ?? 'other'),
       dueDate: (data['dueDate'] as Timestamp?)?.toDate(),
       createdAt: (data['createdAt'] as Timestamp?)?.toDate() ?? DateTime.now(),
       updatedAt: (data['updatedAt'] as Timestamp?)?.toDate() ?? DateTime.now(),
       completedAt: (data['completedAt'] as Timestamp?)?.toDate(),
-      statusHistory: (data['statusHistory'] as List<dynamic>?)
+      statusHistory:
+          (data['statusHistory'] as List<dynamic>?)
               ?.map((e) => Map<String, dynamic>.from(e as Map))
               .toList() ??
           [],
@@ -169,40 +151,72 @@ class TaskModel {
     };
   }
 
+  /// Fields to write when updating an existing document. Unlike [toFirestore],
+  /// cleared fields are deleted (update() leaves omitted fields unchanged),
+  /// and fields that never change after creation are left out.
+  Map<String, dynamic> toFirestoreUpdate() {
+    return {
+      'title': title,
+      'description': description ?? FieldValue.delete(),
+      'assignedTo': assignedTo ?? FieldValue.delete(),
+      'geoLocation': geoLocation,
+      'address': address ?? FieldValue.delete(),
+      'status': status.value,
+      'priority': priority.value,
+      'category': category.value,
+      'dueDate': dueDate != null
+          ? Timestamp.fromDate(dueDate!)
+          : FieldValue.delete(),
+      'updatedAt': Timestamp.fromDate(updatedAt),
+      'completedAt': completedAt != null
+          ? Timestamp.fromDate(completedAt!)
+          : FieldValue.delete(),
+      'statusHistory': statusHistory,
+    };
+  }
+
+  /// Omitted fields keep their value; nullable fields can be cleared by
+  /// passing null.
   TaskModel copyWith({
     String? id,
     String? title,
-    String? description,
+    Object? description = _unset,
     String? createdBy,
-    String? assignedTo,
+    Object? assignedTo = _unset,
     String? teamId,
     GeoPoint? geoLocation,
-    String? address,
+    Object? address = _unset,
     TaskStatus? status,
     TaskPriority? priority,
     TaskCategory? category,
-    DateTime? dueDate,
+    Object? dueDate = _unset,
     DateTime? createdAt,
     DateTime? updatedAt,
-    DateTime? completedAt,
+    Object? completedAt = _unset,
     List<Map<String, dynamic>>? statusHistory,
   }) {
     return TaskModel(
       id: id ?? this.id,
       title: title ?? this.title,
-      description: description ?? this.description,
+      description: identical(description, _unset)
+          ? this.description
+          : description as String?,
       createdBy: createdBy ?? this.createdBy,
-      assignedTo: assignedTo ?? this.assignedTo,
+      assignedTo: identical(assignedTo, _unset)
+          ? this.assignedTo
+          : assignedTo as String?,
       teamId: teamId ?? this.teamId,
       geoLocation: geoLocation ?? this.geoLocation,
-      address: address ?? this.address,
+      address: identical(address, _unset) ? this.address : address as String?,
       status: status ?? this.status,
       priority: priority ?? this.priority,
       category: category ?? this.category,
-      dueDate: dueDate ?? this.dueDate,
+      dueDate: identical(dueDate, _unset) ? this.dueDate : dueDate as DateTime?,
       createdAt: createdAt ?? this.createdAt,
       updatedAt: updatedAt ?? this.updatedAt,
-      completedAt: completedAt ?? this.completedAt,
+      completedAt: identical(completedAt, _unset)
+          ? this.completedAt
+          : completedAt as DateTime?,
       statusHistory: statusHistory ?? this.statusHistory,
     );
   }
@@ -213,59 +227,10 @@ class TaskModel {
   /// Get longitude from geoLocation
   double get longitude => geoLocation.longitude;
 
-  // Backward compatibility getters for old field names
-  // DEPRECATED: These exist only for migration compatibility and will be removed
-  // in a future version. Use the new field names (title, description, priority, status).
-
-  @Deprecated('Use title instead. This getter will be removed in version 2.0.0')
-  String get taskName => title;
-
-  @Deprecated('Use description instead. This getter will be removed in version 2.0.0')
-  String get taskDescription => description ?? '';
-
-  @Deprecated('Use priority enum instead. This getter will be removed in version 2.0.0')
-  int get taskSeverity {
-    switch (priority) {
-      case TaskPriority.low:
-        return 2;
-      case TaskPriority.medium:
-        return 3;
-      case TaskPriority.high:
-        return 4;
-    }
-  }
-
-  @Deprecated('Use status enum instead. This getter will be removed in version 2.0.0')
-  bool get taskCompleted => status == TaskStatus.completed;
-
   /// Check if task is overdue
   bool get isOverdue {
     if (dueDate == null || status == TaskStatus.completed) return false;
     return DateTime.now().isAfter(dueDate!);
-  }
-
-  /// Get priority color for UI
-  int get priorityColor {
-    switch (priority) {
-      case TaskPriority.low:
-        return 0xFF4CAF50; // Green
-      case TaskPriority.medium:
-        return 0xFFFFC107; // Amber
-      case TaskPriority.high:
-        return 0xFFF44336; // Red
-    }
-  }
-
-  /// Get status color for UI
-  int get statusColor {
-    switch (status) {
-      case TaskStatus.pending:
-        return 0xFF9E9E9E; // Gray
-      case TaskStatus.inProgress:
-        return 0xFF2196F3; // Blue
-      case TaskStatus.completed:
-        return 0xFF4CAF50; // Green
-    }
   }
 
   @override
@@ -274,14 +239,34 @@ class TaskModel {
     return other is TaskModel &&
         other.id == id &&
         other.title == title &&
+        other.description == description &&
+        other.createdBy == createdBy &&
+        other.assignedTo == assignedTo &&
+        other.teamId == teamId &&
+        other.geoLocation == geoLocation &&
+        other.address == address &&
         other.status == status &&
-        other.teamId == teamId;
+        other.priority == priority &&
+        other.category == category &&
+        other.dueDate == dueDate &&
+        other.updatedAt == updatedAt &&
+        other.completedAt == completedAt &&
+        other.statusHistory.length == statusHistory.length;
   }
 
   @override
-  int get hashCode {
-    return id.hashCode ^ title.hashCode ^ status.hashCode ^ teamId.hashCode;
-  }
+  int get hashCode => Object.hash(
+    id,
+    title,
+    description,
+    assignedTo,
+    teamId,
+    status,
+    priority,
+    category,
+    dueDate,
+    updatedAt,
+  );
 
   @override
   String toString() {

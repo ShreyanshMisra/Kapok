@@ -1,10 +1,8 @@
-import 'dart:math' as math;
 import 'package:json_annotation/json_annotation.dart';
 
 part 'offline_map_region_model.g.dart';
 
-/// Represents a geographic region that has been downloaded for offline map use.
-/// Tracks which regions the user has explicitly downloaded so we can show status and manage disk usage.
+/// The area around the user (or a searched place) kept for offline map use.
 @JsonSerializable()
 class OfflineMapRegion {
   /// Unique identifier for this region
@@ -36,7 +34,7 @@ class OfflineMapRegion {
   /// Number of tiles successfully downloaded
   final int downloadedTiles;
 
-  /// Download status: 'pending', 'downloading', 'completed', 'failed'
+  /// 'pending', 'downloading', 'completed', 'failed', or 'unsupported' on web.
   final String status;
 
   const OfflineMapRegion({
@@ -93,22 +91,5 @@ class OfflineMapRegion {
       downloadedTiles: downloadedTiles ?? this.downloadedTiles,
       status: status ?? this.status,
     );
-  }
-
-  /// Checks if a tile coordinate (x, y) at zoom level z falls within this region's bounding box
-  bool containsTile(int z, int x, int y) {
-    // Convert tile coordinates to lat/lon
-    final n = 1 << z;
-    final lonDeg = x / n * 360.0 - 180.0;
-    // Calculate sinh manually as it's not directly available in dart:math
-    final double val = math.pi * (1 - 2 * y / n);
-    final double sinhVal = (math.exp(val) - math.exp(-val)) / 2;
-    final latRad = math.atan(sinhVal);
-    final latDeg = latRad * 180.0 / math.pi;
-
-    return latDeg >= southWestLat &&
-        latDeg <= northEastLat &&
-        lonDeg >= southWestLon &&
-        lonDeg <= northEastLon;
   }
 }

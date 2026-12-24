@@ -1,7 +1,5 @@
 # Data Models
 
-_Last verified against the codebase: 2026-10-24._
-
 ## Overview
 
 The app uses strongly-typed Dart models with JSON serialization support. Models handle conversion between Firestore documents, JSON, and Dart objects. Code generation via `json_serializable` creates the `.g.dart` files.
@@ -20,7 +18,8 @@ The app uses strongly-typed Dart models with JSON serialization support. Models 
 | `email` | String | Yes | Email address |
 | `userRole` | UserRole | Yes | Account type enum |
 | `role` | String | Yes | Profession, shown as "Profession" (Medical, Engineering, etc.). The permission level is `userRole`, shown as "Role" |
-| `teamId` | String? | No | Associated team ID |
+| `teamId` | String? | No | The team joined or created most recently |
+| `teamIds` | List<String> | No | Every team the user belongs to |
 | `createdAt` | DateTime | Yes | Account creation timestamp |
 | `updatedAt` | DateTime | Yes | Last modification timestamp |
 | `lastActiveAt` | DateTime? | No | Last activity timestamp |
@@ -35,11 +34,7 @@ enum UserRole {
 }
 ```
 
-**Role parsing** handles variations:
-- `teamleader`, `team_leader`, `leader` → `teamLeader`
-- `teammember`, `team_member`, `member` → `teamMember`
-- `admin` → `admin`
-- Default fallback: `teamMember`
+Older spellings such as `team_leader` are accepted when reading. Anything unknown becomes `teamMember`.
 
 ### Serialization Methods
 
@@ -115,20 +110,7 @@ double get longitude => geoLocation.longitude;
 
 // Check if overdue (present on the model but not surfaced in UI; retained for data compatibility)
 bool get isOverdue;
-
-// Legacy color helpers (as int). Still on the model, but the UI shows
-// priority as stars (PriorityStars) and uses AppColors.primary for pins/status.
-int get priorityColor;
-int get statusColor;
 ```
-
-### Deprecated Getters
-
-For backward compatibility during migration:
-- `taskName` → use `title`
-- `taskDescription` → use `description`
-- `taskSeverity` → use `priority`
-- `taskCompleted` → use `status == TaskStatus.completed`
 
 ## TeamModel
 
@@ -181,20 +163,13 @@ Handles legacy `name` field mapping to `teamName` in JSON parsing.
 | `northEastLat` / `northEastLon` | double | Bounding box corner |
 | `southWestLat` / `southWestLon` | double | Bounding box corner |
 | `lastSyncedAt` | DateTime | Last download timestamp |
-| `totalTiles` | int | Total tiles in region |
-| `downloadedTiles` | int | Tiles downloaded |
-| `status` | String | Download status (e.g. `downloading`) |
+| `totalTiles` | int | Map resources in the region |
+| `downloadedTiles` | int | Resources downloaded |
+| `status` | String | `pending`, `completed`, `failed`, or `unsupported` on web |
 
 ### Hive Storage
 
 Serialized with `json_serializable` (`toJson`/`fromJson`) and stored in Hive as maps.
-
-## MapTileModel
-
-### Location
-`lib/data/models/map_tile_model.dart`
-
-Represents individual cached map tiles for offline use.
 
 ## Enums Location
 
@@ -228,8 +203,9 @@ Generated files:
 ```
 /users/{userId}
 /teams/{teamId}
+/teamCodes/{code}       # invite code -> team ID
 /tasks/{taskId}
-/mapSnapshots/{userId}   # offline region metadata (owner-only rule)
+/mapSnapshots/{userId}  # written by builds before 1.0.0+6; now only deleted
 ```
 
 Rules live in `firebase/firestore.rules`. Diff them against the live ruleset before deploying (see `12_development_notes.md`).
@@ -262,4 +238,6 @@ Firestore Document
 
 ## Equality
 
-Models implement `==` and `hashCode` based on key identifying properties (not all fields) to enable proper comparison in BLoC states and lists.
+Models compare all the fields the UI shows, so a BLoC state with an edited task or team counts as different and the page rebuilds.
+
+To clear a nullable field with `copyWith`, pass `null`. Leaving the argument out keeps the current value.

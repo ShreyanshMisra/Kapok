@@ -1,7 +1,5 @@
 # Authentication Feature
 
-_Last verified against the codebase: 2026-10-24._
-
 ## Overview
 
 The authentication system handles user registration, login, password reset, and profile management. It uses Firebase Authentication for identity management and Firestore for user profile storage.
@@ -14,13 +12,13 @@ The authentication system handles user registration, login, password reset, and 
 2. `SignInRequested` event dispatched to `AuthBloc`
 3. `AuthRepository.signInWithEmailAndPassword()` called
 4. Firebase authenticates credentials
-5. User profile fetched from Firestore
+5. User profile fetched from Firestore, or from Hive if the server can't be reached
 6. Profile cached locally in Hive
 7. `AuthAuthenticated` state emitted
 8. Navigation is determined by profile state:
    - **First-ever login:** navigate to `/about` (About page as post-login landing)
    - **Needs onboarding** (no role set, or leader/member without `teamId`): navigate to `/role-selection`
-   - **New signup:** route by role — Team Leader → Create Team, Team Member → Join Team, Admin → Home
+   - **New signup:** route by role — Team Leader → Create Team, Team Member → Join Team
    - **Otherwise:** navigate to `/home`
 
 ### Registration Flow
@@ -59,9 +57,11 @@ Required by both the App Store (guideline 5.1.1(v)) and Google Play.
    - **Connection**: deletion needs to be online (checked in `AuthRepository.deleteAccount`)
    - **Re-authentication**: the password is verified with `reauthenticateWithCredential`, so Firebase Auth's `requires-recent-login` can't fail the final `delete()` after data is gone. A wrong password stops here with nothing changed
    - **Team leadership**: if the user leads any team with `isActive != false`, deletion is refused until leadership is transferred or the team is closed
-4. In one Firestore batch: tasks the user created/was assigned are anonymized (`createdBy`/`assignedTo` → `deleted_user`), the user is removed from `memberIds` of teams they belong to (closed teams they led are left as-is), and `users/{uid}` is deleted
-5. Local Hive user cache is cleared, then the Firebase Auth user is deleted
-6. `AuthUnauthenticated` is emitted; `KapokApp` resets the Team/Task/Map BLoCs and returns to Login. On failure, `AuthError` is shown and the user stays signed in with their data intact
+4. Tasks the user created or was assigned are anonymized, the user is removed from their teams, and `users/{uid}` and `mapSnapshots/{uid}` are deleted. Large accounts are written in several steps, with the profile last, so a failed deletion can be repeated
+5. The Firebase Auth user is deleted, then everything stored on the device
+6. `AuthUnauthenticated` is emitted and the app returns to Login. If deletion fails, the user stays signed in and sees why
+
+See [ADR-004](adr/004-account-deletion.md) for what is kept and one known gap.
 
 ## Pages
 
@@ -77,7 +77,7 @@ Required by both the App Store (guideline 5.1.1(v)) and Google Play.
 ### SignupPage (`lib/features/auth/pages/signup_page.dart`)
 
 - Form fields: name, email, password, confirm password
-- Account type dropdown: Team Member, Team Leader, Admin
+- Account type dropdown: Team Member, Team Leader
 - Professional role dropdown:
   - Medical
   - Engineering
@@ -105,78 +105,17 @@ Required by both the App Store (guideline 5.1.1(v)) and Google Play.
 - Updates user profile with selected role
 - Navigates to appropriate team setup page
 
-## BLoC Structure
+## Session rules
 
-### Events (`lib/features/auth/bloc/auth_event.dart`)
+- **Role selection** is shown when a leader or member has no team, or anyone but an admin has no profession.
+- **First sign-in on a device** opens the About page once, then Home.
+- **Offline start**: the app opens with the cached profile if the server can't be reached.
+- **Failed sign-up**: if the profile can't be saved, the new Auth account is removed so the email can be used again.
+- **Switching between Team Member and Team Leader** needs a connection, and leaders of an active team must transfer it first.
 
-| Event | Parameters | Purpose |
-|-------|------------|---------|
-| `SignInRequested` | email, password | Login request |
-| `SignUpRequested` | email, password, name, accountType, role | Registration |
-| `SignOutRequested` | none | Logout |
-| `PasswordResetRequested` | email | Password reset |
-| `AuthCheckRequested` | none | Check current auth status |
-| `ProfileUpdateRequested` | name?, role?, user? | Update profile |
-| `DeleteAccountRequested` | none | Permanently delete the signed-in account |
+### Admins
 
-### States (`lib/features/auth/bloc/auth_state.dart`)
-
-| State | Properties | Meaning |
-|-------|------------|---------|
-| `AuthInitial` | none | Initial state |
-| `AuthLoading` | none | Operation in progress |
-| `AuthAuthenticated` | user, needsOnboarding, isNewSignup | User logged in |
-| `AuthUnauthenticated` | none | No user logged in |
-| `AuthError` | message | Operation failed |
-| `PasswordResetSent` | email | Reset email sent |
-| `ProfileUpdated` | user | Profile updated |
-
-### Onboarding Check Logic
-
-The `needsOnboarding` flag is set when:
-- User is Team Leader or Team Member AND has no `teamId`
-- User is not Admin AND has no `role` set
-
-## Repository (`lib/data/repositories/auth_repository.dart`)
-
-### Key Methods
-
-```dart
-// Sign in with email/password
-Future<UserModel> signInWithEmailAndPassword(String email, String password)
-
-// Create new user account
-Future<UserModel> createUserWithEmailAndPassword(
-  String email,
-  String password,
-  String name,
-  String accountType,
-  String role,
-)
-
-// Sign out
-Future<void> signOut()
-
-// Send password reset email
-Future<void> sendPasswordResetEmail(String email)
-
-// Get current user
-Future<UserModel?> getCurrentUser()
-
-// Update user profile
-Future<UserModel> updateUserProfile(UserModel user)
-
-// Permanently delete the signed-in account (see Account Deletion Flow)
-Future<void> deleteAccount()
-```
-
-`signInWithEmailAndPassword` and `createUserWithEmailAndPassword` take named parameters.
-
-### Offline Support
-
-- User profile cached to Hive after authentication
-- `getCurrentUser()` falls back to Hive if Firestore unavailable
-- Profile updates queued for sync if offline
+The security rules don't let anyone make themselves an admin, and the sign-up and role-selection screens don't offer it. Grant it from outside the app: set the `admin: true` custom claim, or set `userRole` to `admin` on their `users` document in the Firebase console.
 
 ## Firebase Integration
 
@@ -198,6 +137,7 @@ Users are stored in Firestore at `users/{userId}`:
   "userRole": "teamMember",
   "role": "Medical",
   "teamId": "team_987654321",
+  "teamIds": ["team_987654321"],
   "createdAt": "2024-01-15T10:30:00Z",
   "updatedAt": "2024-01-15T10:30:00Z"
 }
@@ -205,7 +145,7 @@ Users are stored in Firestore at `users/{userId}`:
 
 ## Error Handling
 
-Firebase error codes are mapped to user-friendly messages via `_firebaseAuthMessage` in `auth_repository.dart`. Refer to that method as the source of truth for exact wording; the mapped codes are `user-not-found`, `wrong-password`, `invalid-credential`, `invalid-email`, `user-disabled`, `too-many-requests`, `network-request-failed`, `email-already-in-use`, `weak-password`, `requires-recent-login`, and `operation-not-allowed`.
+Firebase error codes are mapped to an `AppErrorCode` in `FirebaseSource`, and worded in English and Spanish by `error_message.dart`.
 
 ## Form Validation
 
@@ -214,6 +154,5 @@ The `Validators` class provides:
 - `validateEmail()`: Valid email format required
 - `validatePassword()`: Minimum 6 characters
 - `validateName()`: 2-50 characters
-- `confirmPassword()`: Must match password field
 
-It also has team/task validators (`teamCode`, `teamName`, `taskName`, `taskDescription`) and generic helpers (`required`, `minLength`, `maxLength`, `combine`, …). All user-facing validators accept an optional `AppLocalizations` for translated messages.
+The sign-up page also checks that both passwords match.

@@ -55,11 +55,17 @@ class HelpOverlay {
               const SizedBox(height: 16),
               Row(
                 children: [
-                  Icon(Icons.help_outline, color: Theme.of(context).colorScheme.primary),
+                  Icon(
+                    Icons.help_outline,
+                    color: Theme.of(context).colorScheme.primary,
+                  ),
                   const SizedBox(width: 8),
                   Text(
                     title,
-                    style: const TextStyle(fontSize: 18, fontWeight: FontWeight.bold),
+                    style: const TextStyle(
+                      fontSize: 18,
+                      fontWeight: FontWeight.bold,
+                    ),
                   ),
                 ],
               ),
@@ -68,7 +74,7 @@ class HelpOverlay {
                 child: ListView.separated(
                   controller: controller,
                   itemCount: tips.length,
-                  separatorBuilder: (_, __) => const Divider(height: 16),
+                  separatorBuilder: (_, _) => const Divider(height: 16),
                   itemBuilder: (_, i) {
                     final tip = tips[i];
                     return Row(
@@ -78,19 +84,37 @@ class HelpOverlay {
                           width: 36,
                           height: 36,
                           decoration: BoxDecoration(
-                            color: Theme.of(context).colorScheme.primary.withValues(alpha: 0.1),
+                            color: Theme.of(
+                              context,
+                            ).colorScheme.primary.withValues(alpha: 0.1),
                             shape: BoxShape.circle,
                           ),
-                          child: Icon(tip.icon, size: 20, color: Theme.of(context).colorScheme.primary),
+                          child: Icon(
+                            tip.icon,
+                            size: 20,
+                            color: Theme.of(context).colorScheme.primary,
+                          ),
                         ),
                         const SizedBox(width: 12),
                         Expanded(
                           child: Column(
                             crossAxisAlignment: CrossAxisAlignment.start,
                             children: [
-                              Text(tip.title, style: const TextStyle(fontWeight: FontWeight.w600)),
+                              Text(
+                                tip.title,
+                                style: const TextStyle(
+                                  fontWeight: FontWeight.w600,
+                                ),
+                              ),
                               const SizedBox(height: 2),
-                              Text(tip.description, style: TextStyle(color: Theme.of(context).colorScheme.onSurface.withOpacity(0.6), fontSize: 13)),
+                              Text(
+                                tip.description,
+                                style: TextStyle(
+                                  color: Theme.of(context).colorScheme.onSurface
+                                      .withValues(alpha: 0.6),
+                                  fontSize: 13,
+                                ),
+                              ),
                             ],
                           ),
                         ),

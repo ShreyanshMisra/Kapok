@@ -1,70 +1,63 @@
 import 'package:equatable/equatable.dart';
+
+import '../../../core/error/app_error_code.dart';
 import '../../../data/models/task_model.dart';
 
-/// Task states
-abstract class TaskState extends Equatable {
-  const TaskState();
+/// Every state carries the current [tasks], so screens keep showing them
+/// while something loads or after something fails.
+sealed class TaskState extends Equatable {
+  const TaskState({this.tasks = const []});
+
+  final List<TaskModel> tasks;
 
   @override
-  List<Object?> get props => [];
+  List<Object?> get props => [tasks];
 }
 
-/// Initial state
 class TaskInitial extends TaskState {
   const TaskInitial();
 }
 
-/// Loading state
 class TaskLoading extends TaskState {
-  const TaskLoading();
+  const TaskLoading({super.tasks});
 }
 
-/// Tasks loaded state
 class TasksLoaded extends TaskState {
-  final List<TaskModel> tasks;
-
-  const TasksLoaded({required this.tasks});
-
-  @override
-  List<Object> get props => [tasks];
+  const TasksLoaded({required super.tasks});
 }
 
-/// Task created state
 class TaskCreated extends TaskState {
+  const TaskCreated({required this.task, super.tasks});
+
   final TaskModel task;
 
-  const TaskCreated({required this.task});
-
   @override
-  List<Object> get props => [task];
+  List<Object?> get props => [task, tasks];
 }
 
-/// Task updated state
 class TaskUpdated extends TaskState {
+  const TaskUpdated({required this.task, super.tasks});
+
   final TaskModel task;
 
-  const TaskUpdated({required this.task});
-
   @override
-  List<Object> get props => [task];
+  List<Object?> get props => [task, tasks];
 }
 
-/// Task deleted state
 class TaskDeleted extends TaskState {
+  const TaskDeleted({required this.taskId, super.tasks});
+
   final String taskId;
 
-  const TaskDeleted({required this.taskId});
-
   @override
-  List<Object> get props => [taskId];
+  List<Object?> get props => [taskId, tasks];
 }
 
-/// Error state
 class TaskError extends TaskState {
-  final String message;
+  const TaskError(this.code, {super.tasks});
 
-  const TaskError({required this.message});
+  final AppErrorCode code;
 
   @override
-  List<Object> get props => [message];
+  List<Object?> get props => [code, tasks];
 }

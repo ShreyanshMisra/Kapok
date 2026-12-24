@@ -1,58 +1,23 @@
 # Integration tests
 
-End-to-end tests that drive the real Kapok app on a device or emulator.
-
-Unlike `app/test/`, these tests:
-
-- Boot Flutter on a real Android/iOS device or emulator (not the host VM).
-- Can talk to native plugins (Mapbox, geolocation, biometrics).
-- Should hit the **Firebase emulator suite**, never production Firestore.
-
-## Running locally
+Tests that run on a device or emulator, for what `app/test/` can't cover:
+native plugins such as Mapbox, geolocation and Crashlytics.
 
 ```bash
 cd app
-
-# All integration tests on the first connected device
-flutter test integration_test/
-
-# One file, on a specific device
-flutter devices                     # find the id
+flutter devices                                                  # find the ID
 flutter test integration_test/app_smoke_test.dart -d <device-id>
 ```
 
-## With the Firebase emulator suite
+`app_smoke_test.dart` only checks that localized UI renders on the device. It
+doesn't start Firebase. CI doesn't run this folder.
 
-```bash
-# Terminal 1 — from repo root
-firebase emulators:start --only auth,firestore
+Don't sign in to `build-kapok` from a test: it is the production project. The
+app has no switch for the Firebase emulators yet. Until it does, use the
+in-memory backend in `tool/demo_main.dart` as the starting point for flows.
 
-# Terminal 2 — point the app at the emulator and run tests
-cd app
-flutter test \
-  integration_test/ \
-  --dart-define=USE_FIREBASE_EMULATOR=true
-```
+Flows worth covering on a device first:
 
-`USE_FIREBASE_EMULATOR` is read by `lib/core/services/firebase_service.dart`
-to call `FirebaseFirestore.instance.useFirestoreEmulator(...)` and
-`FirebaseAuth.instance.useAuthEmulator(...)` when set.
-
-(Implementation note: the wiring for that env var is **not yet in place** —
-see `docs/15_store_readiness_evaluation.md` §8 (Tests & CI) for the gap list.)
-
-## What to add next
-
-In rough priority order:
-
-1. **Auth flow** — sign up, sign in, sign out against the auth emulator.
-2. **Team lifecycle** — create team, invite member, leave team.
-3. **Task lifecycle** — create task with location, assign, mark in-progress, complete.
-4. **Offline → online** — turn off connectivity, create task, restore, verify Firestore sync.
-5. **Permissions** — verify role-gated UI is actually hidden, not just visually muted.
-
-Each test should:
-
-- Be hermetic. Create the data it needs; tear down after.
-- Use `find.bySemanticsLabel(...)` so screen-reader regressions get caught.
-- Run on both the lowest supported iOS and Android API levels in CI.
+1. Download the map area, go offline, and confirm the map still renders.
+2. Create a task offline, reconnect, and confirm it uploads.
+3. Tap task pins on the native map.

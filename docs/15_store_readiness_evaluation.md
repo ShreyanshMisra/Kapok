@@ -1,33 +1,25 @@
 # Kapok – App Store & Google Play Readiness Evaluation
 
-**Date:** 2026-10-24, updated 2026-11-19 (security and data-handling pass; see CHANGELOG)
-**App version:** `1.0.0+2` (`app/pubspec.yaml`)
-**Plan:** iOS (App Store) first, Android (Google Play) after
-**Status:** iOS is code-ready, pending the items in §2. Android's configuration is in place but has never been built for release (signing deferred).
+**Updated:** 2026-12-24 · **Next build:** `1.0.0+6` (`app/pubspec.yaml`) · **Plan:** iOS first, then Android
 
----
+This is the only place release status is kept. Update it when something changes.
 
-## Executive Summary
+## Status
 
-Since the May evaluation, all of its code/config blockers have been resolved: production identifiers, Android signing plumbing, Mapbox token injection, deployment target, privacy policy and terms text, account deletion, Android splash, and the `print()` cleanup. A code-level review on 2026-10-24 (no simulator/emulator) found and fixed four more issues App Review would likely hit (§3). What remains is mostly **non-code**: hosting the legal pages, deploying Firestore rules, store listing content, and (for Android) creating the upload keystore.
-
-| Area | State | Severity to ship |
-| --- | --- | --- |
-| iOS identifiers & signing | `com.afairresolution.kapok`, team `9M48UX3QW7`, automatic signing; build 1.0.0+2 uploaded | Done |
-| iOS config | iOS 15.0 everywhere, **iPhone only**, Xcode 26.3 / iOS 26 SDK, privacy manifest, export-compliance key | Done |
-| Android identifiers & SDKs | `com.afairresolution.kapok`, minSdk 24, targetSdk 36 | Done |
-| Android release signing | Wired to `key.properties`, but the file/keystore don't exist yet; falls back to debug signing | **Blocker for Play** (deferred) |
-| Privacy Policy / Terms text | In-app, contact `kapok@afairresolution.com`, last updated 2026-10-24; DRAFT pending legal review | Med |
-| Privacy Policy / Terms **URL** | Not hosted yet | **Blocker** (both stores) |
-| Account deletion | In-app; password re-authentication, online-only, team-leader safeguard | Done |
-| Location-denied behavior | Map falls back to a default center | Done |
-| Firestore rules | Rewritten 2026-11-19 for per-team isolation and invite-code joins; **deployed 2026-11-20**. Build 1.0.0+4's task-anonymization clause (71/71 server-side tests pass) **deployed 2026-11-28**; invite-code backfill dry run found nothing missing (2026-11-28) | Done |
-| Admin role | Self-assignable at sign-up (C1); accepted for internal testing only | **Blocker** for public release |
-| Secrets hygiene | `.env`, `GoogleService-Info.plist`, `google-services.json`, `key.properties` all gitignored; `.env` only holds the public `pk.` token | Done |
-| Tests / CI | 119 unit/widget tests pass; CI runs analyze + test (GitHub Actions re-enabled 2026-11-28) | Low |
-| Store listing content | Not started | High |
-
----
+| Area | State |
+| --- | --- |
+| iOS identifiers, signing, privacy manifest | Done. Build 1.0.0+2 is in App Store Connect |
+| Firestore rules | Done. The current rules went live on 2026-12-22 |
+| Admin role | Done. Nobody can choose Admin; it is granted in the Firebase console |
+| Test accounts | Change or delete them before release |
+| Offline maps | **Blocker.** Rewritten in 1.0.0+6 and never run on a device |
+| Privacy Policy and Terms | **Blocker.** Need legal review and a public URL. See also the deletion gap in [ADR-004](adr/004-account-deletion.md) |
+| Store listing | **Blocker.** Screenshots, description and privacy answers not started |
+| Android signing | Done. Release bundles are built with `key.properties` and go to Play testing |
+| `teamIds` backfill | Done. Run on 2026-12-22, 20 profiles updated |
+| Separate development project | Not created. Debug builds use production |
+| Account deletion, location denied, export compliance | Done |
+| Tests | Unit and repository tests pass. Rules pass 86 of 86 cases through the Rules API. The emulator version runs in CI |
 
 ## 1. Methodology (2026-10-24 review)
 
@@ -42,16 +34,16 @@ Since the May evaluation, all of its code/config blockers have been resolved: pr
 ### iOS (now)
 
 1. **Host the Privacy Policy and Terms of Service** at stable public URLs (same text as `lib/core/constants/privacy_policy.dart` / `terms_of_service.dart`, after legal review). Enter them in App Store Connect, plus a **support URL**.
-2. ~~Deploy the build 1.0.0+4 rules change and confirm the invite-code backfill.~~ Done 2026-11-28: rules deployed (live matches `firebase/firestore.rules`), backfill dry run found 0 missing codes. For future rule changes, follow `12_development_notes.md` → Firestore Rules Deployment.
-3. **Run `pod install`** before the next build (the `pointer_interceptor` plugin was added), and bump the build number (now `1.0.0+4`).
+2. **Change or delete the test accounts.**
+3. **Run `pod install`** before the next build (plugins were added and removed).
 4. **App Privacy answers** in App Store Connect must match `PrivacyInfo.xcprivacy`: Email, Name, User ID, Precise Location, Other User Content (app functionality, linked); Product Interaction (analytics, linked); Crash Data (not linked); no tracking. Also include third-party SDK collection: the Mapbox SDK sends de-identified location and usage telemetry by default (users can opt out from the map's (i) button), and address searches go to Mapbox's geocoding API. Decide with counsel whether to declare **Search History** and Mapbox's **Coarse Location / Product Interaction (analytics, not linked)**. The Play Data Safety form needs the same answers.
 5. **Reviewer account**: a dedicated Team Member account in a test team, plus a note that deleting an account asks for the password, and team leaders must transfer leadership or close their team first.
 6. **Screenshots** for the iPhone 6.9"/6.7" class (no iPad, since the app is iPhone-only).
 
 ### Android (after iOS)
 
-1. Create the upload keystore and `app/android/key.properties` (template in `13_handoff_documentation.md`), including `MAPBOX_ACCESS_TOKEN`.
-2. First `flutter build appbundle --release` on a machine with enough disk. Confirm it's signed with the upload key (not debug) and that maps load.
+1. Done: upload keystore and `app/android/key.properties`.
+2. Confirm on a phone that maps load in the release build.
 3. Enroll in Play App Signing; upload to **internal testing** first.
 4. Data safety form, content rating, target audience, privacy policy URL, feature graphic and screenshots.
 5. Done in 1.0.0+4: `bundleRelease` fails when `key.properties` or a `pk.` Mapbox token is missing.
@@ -72,15 +64,13 @@ Since the May evaluation, all of its code/config blockers have been resolved: pr
 
 - **iOS**: bundle ID consistent across configs and Firebase plist; deployment target 15.0 in project and Podfile; `TARGETED_DEVICE_FAMILY = 1`; portrait only; location usage strings present (while-in-use only; the Podfile sets geolocator's `BYPASS_PERMISSION_LOCATION_ALWAYS` so the "always" API is compiled out, and the `NSLocationAlwaysAndWhenInUseUsageDescription` string is kept as a safeguard after ITMS-90683); `ITSAppUsesNonExemptEncryption = false`; no `UIBackgroundModes`; 1024px icon has no alpha; privacy manifest bundled in Resources.
 - **Android**: production application ID/namespace; `google-services.json` includes the production package; foreground location only (`ACCESS_FINE`/`COARSE`), no background location; GPS feature optional; target API 36 meets Play's current requirement; Mapbox token injected via manifest placeholder.
-- **Both**: in-app account deletion; email/password auth only (no Sign in with Apple requirement); test pages (`/map-test`, `/analytics`, `/edit-task`) not reachable from the UI; the logger prints only in debug builds; bundled `.env` contains only the public token; the superseded drafts in `app/assets/docs/` are **not** bundled.
+- **Both**: in-app account deletion; email/password auth only (no Sign in with Apple requirement); the unfinished `/analytics` page is not reachable from the UI; the logger prints only in debug builds; bundled `.env` contains only the public token; the superseded drafts in `app/assets/docs/` are **not** bundled.
 
 ## 5. Open Risks & Notes
 
 - **UIScene lifecycle**: FlutterFire is capped below the UIScene-adopting releases until Flutter ≥ 3.38. Apple will eventually require UIScene; plan the Flutter upgrade.
 - **User-generated content (guideline 1.2)**: tasks are user-written but only visible inside invite-code teams. Low risk; be ready to explain moderation (leaders can delete tasks and remove members).
-- **Analytics events**: `AnalyticsService` helpers exist but aren't called; only automatic Firebase analytics are collected. Disclosures already cover analytics.
-- **Dead code**: `lib/data/sources/mapbox_source.dart` (stubs) and `DataExportService` (no UI). Harmless; delete when convenient.
-- **Android silent fallbacks**: see §2, Android item 5.
+- **Analytics events**: only Firebase's automatic events are collected. Disclosures cover them.
 
 ## 6. Store Metadata Checklist
 
@@ -101,16 +91,18 @@ Since the May evaluation, all of its code/config blockers have been resolved: pr
 
 - Do a VoiceOver/TalkBack smoke test of sign-in → home → create task
 - Check Dynamic Type at large sizes, especially Spanish on narrow layouts
-- `test/core/localization/app_localizations_completeness_test.dart` ensures every English key has a Spanish translation. Onboarding slides and the legal text are English-only.
+- `test/core/localization/app_localizations_completeness_test.dart` ensures every English key has a Spanish translation. The legal text is English only.
 
 ## 8. Tests & CI
 
-`flutter test` runs 119 tests (enums, models, logger, localization completeness and display names, error messages, `AuthBloc` profile update and deletion, map BLoC, team permissions/removal, critical-flow and widget tests). `.github/workflows/ci.yml` runs analyze + test on pushes/PRs to `main` and `test`. Gaps worth filling next: other `AuthBloc` flows, `TaskBloc` mutations, sync-queue replay, Firestore rules tests with the emulator, and an on-device integration run.
+`flutter test` covers the offline queue, repositories, models, BLoCs, filters, error text and translations. CI also runs the security rules tests. Not covered: native maps, notifications of refused changes on a device, and complete flows on a phone.
 
 ## 9. Per-Release Checklist
 
 - [ ] Bump `version` in `pubspec.yaml` and add a `CHANGELOG.md` entry
-- [ ] `flutter analyze` (no errors) and `flutter test` (green)
+- [ ] CI is green
+- [ ] Rules deployed first, if they changed
+- [ ] Offline maps and an offline task checked on a real phone
 - [ ] `pod install`; smoke test on a real iPhone (and an Android device once Android is set up)
 - [ ] Update screenshots/metadata if the UI changed
 - [ ] TestFlight / Play internal testing for ≥48 hours, then promote

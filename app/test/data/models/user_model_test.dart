@@ -33,8 +33,11 @@ void main() {
     test('fromJson tolerates unknown userRole strings via fallback', () {
       final json = {...base.toJson(), 'userRole': 'guest'};
       final restored = UserModel.fromJson(json);
-      expect(restored.userRole, UserRole.teamMember,
-          reason: 'unknown roles must fall back, never crash');
+      expect(
+        restored.userRole,
+        UserRole.teamMember,
+        reason: 'unknown roles must fall back, never crash',
+      );
     });
   });
 
