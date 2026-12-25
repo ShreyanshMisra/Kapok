@@ -10,7 +10,7 @@ Flutter app in `app/`, Firestore rules in `firebase/`. Run Flutter commands from
 
 ## Things the code doesn't show
 
-- Plain `flutter run` uses the live `build-kapok` database, in debug builds too. Use `-t tool/demo_main.dart`, which keeps everything in memory.
+- Plain `flutter run` uses the live `build-kapok` database, in debug builds too. Use `-t tool/demo_main.dart`, which replaces Firebase with an in-memory backend.
 - The repository is public. Passwords, test accounts included, stay out of it and out of commit messages.
 - The deployed Firestore rules can differ from `firebase/firestore.rules`, because people edit them in the console. Compare before deploying (`docs/12_development_notes.md`), and deploy rules before the app build that needs them.
 - Colors, wording and feature choices were agreed with the client. `docs/12_development_notes.md` → Client decisions lists the ones that look like mistakes. Ask before changing how anything looks or behaves.
