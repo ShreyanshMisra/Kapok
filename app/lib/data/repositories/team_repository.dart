@@ -144,7 +144,13 @@ class TeamRepository {
             final teams = isAdmin
                 ? await _firebaseSource.getAllTeams()
                 : await _firebaseSource.getUserTeams(userId);
-            await _hiveSource.cacheTeams(teams);
+            final pending = _syncService.pendingTeamIds;
+            await _hiveSource.replaceTeams(
+              teams,
+              scope: (team) =>
+                  !pending.contains(team.id) &&
+                  (isAdmin || team.isMember(userId) || team.isLeader(userId)),
+            );
             // Teams created before /teamCodes existed can't be joined until
             // their code is indexed; only the leader may do that.
             for (final team in teams.where((t) => t.isLeader(userId))) {

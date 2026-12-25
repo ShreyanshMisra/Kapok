@@ -328,7 +328,7 @@ class FirebaseSource {
     };
   }
 
-  /// Deletes the team and releases its invite code.
+  /// Deletes the team with its tasks, and releases its invite code.
   Future<void> deleteTeam(TeamModel team) async {
     // Members first, while the team still exists for rules to check who leads
     // it. One write each, so an account that no longer exists doesn't block
@@ -356,10 +356,16 @@ class FirebaseSource {
     final ownsCode =
         team.teamCode.isNotEmpty &&
         await lookupTeamIdByCode(team.teamCode) == team.id;
-    await _transact((tx) async {
-      tx.delete(_teams.doc(team.id));
-      if (ownsCode) tx.delete(_teamCodes.doc(team.teamCode));
-    });
+    final tasks = await _tasks.where('teamId', isEqualTo: team.id).get();
+    // The team goes last: rules let its leader delete the tasks only while it
+    // exists, and a failure part way can be tried again.
+    await _writeInChunks(
+      [for (final task in tasks.docs) (tx) => tx.delete(task.reference)],
+      last: (tx) async {
+        tx.delete(_teams.doc(team.id));
+        if (ownsCode) tx.delete(_teamCodes.doc(team.teamCode));
+      },
+    );
   }
 
   /// Hands the team to another member, who must have a Team Leader account.

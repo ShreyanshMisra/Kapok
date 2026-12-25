@@ -14,10 +14,14 @@ class TaskStatusDropdown extends StatelessWidget {
     super.key,
     required this.value,
     required this.onChanged,
+    this.options = TaskStatus.values,
     this.fillColor,
   });
 
   final TaskStatus value;
+
+  /// The statuses to choose from, including [value].
+  final List<TaskStatus> options;
   final ValueChanged<TaskStatus>? onChanged;
   final Color? fillColor;
 
@@ -33,7 +37,7 @@ class TaskStatusDropdown extends StatelessWidget {
         fillColor: fillColor,
       ),
       items: [
-        for (final status in TaskStatus.values)
+        for (final status in options)
           DropdownMenuItem(
             value: status,
             child: Row(

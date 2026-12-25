@@ -188,4 +188,64 @@ void main() {
 
     verify(() => app.firebase.createTask(any())).called(1);
   });
+
+  group('automatic retries', () {
+    SyncService retrying(List<Duration> delays) {
+      final sync = SyncService(
+        hive: app.hive,
+        firebaseSource: app.firebase,
+        networkChecker: app.network,
+        currentUserId: () => app.userId,
+        retryDelays: delays,
+      );
+      addTearDown(sync.dispose);
+      return sync;
+    }
+
+    Future<void> waitUntilSent(SyncService sync) async {
+      for (var i = 0; i < 100 && sync.pendingCount > 0; i++) {
+        await Future<void>.delayed(const Duration(milliseconds: 5));
+      }
+      expect(sync.pendingCount, 0);
+    }
+
+    test('go on past the last delay, with no connectivity event', () async {
+      final sync = retrying(const [Duration(milliseconds: 5)]);
+      app.online = false;
+      await sync.submit(SyncOperation.createTask(makeTask('t1')));
+      await Future<void>.delayed(const Duration(milliseconds: 60));
+      expect(sync.pendingCount, 1);
+
+      app.online = true;
+      await waitUntilSent(sync);
+    });
+
+    test('retryNow does not wait for the next delay', () async {
+      final sync = retrying(const [Duration(hours: 1)]);
+      app.online = false;
+      await sync.submit(SyncOperation.createTask(makeTask('t1')));
+      await pumpEventQueue();
+
+      app.online = true;
+      sync.retryNow();
+      await waitUntilSent(sync);
+    });
+  });
+
+  test('a change queued just as an upload finishes is sent too', () async {
+    await queueOffline([SyncOperation.createTask(makeTask('t1'))]);
+
+    // The queue is empty, but the upload hasn't returned yet.
+    final uploading = app.sync.syncPendingChanges();
+    while (app.sync.pendingCount > 0) {
+      await Future<void>.delayed(Duration.zero);
+    }
+    app.online = false;
+    await app.sync.submit(SyncOperation.createTask(makeTask('t2')));
+    app.online = true;
+    await uploading;
+    await app.sync.syncPendingChanges();
+
+    expect(app.sync.pendingCount, 0);
+  });
 }

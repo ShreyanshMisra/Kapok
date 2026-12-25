@@ -9,9 +9,6 @@ class AppLocalizationsEs extends AppLocalizations {
   AppLocalizationsEs([String locale = 'es']) : super(locale);
 
   @override
-  String get appVersion => '1.0.0';
-
-  @override
   String get login => 'Iniciar Sesión';
 
   @override
@@ -1344,7 +1341,7 @@ class AppLocalizationsEs extends AppLocalizations {
 
   @override
   String get deleteTeamConfirm =>
-      '¿Está seguro de que desea eliminar este equipo de forma permanente? Esta acción no se puede deshacer. Todos los miembros serán retirados del equipo.';
+      '¿Está seguro de que desea eliminar este equipo y todas sus tareas de forma permanente? Esta acción no se puede deshacer. Todos los miembros serán retirados del equipo.';
 
   @override
   String get deletingTeam => 'Eliminando equipo...';

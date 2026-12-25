@@ -1,6 +1,7 @@
 import 'package:flutter/material.dart';
 
 import '../../../core/localization/app_localizations.dart';
+import '../../../core/utils/text_utils.dart';
 import '../../../core/widgets/priority_stars.dart';
 import '../../../data/models/task_model.dart';
 import 'map_pin.dart';
@@ -104,9 +105,7 @@ class _TaskPreview extends StatelessWidget {
           if (description.isNotEmpty) ...[
             const SizedBox(height: 8),
             Text(
-              description.length > 100
-                  ? '${description.substring(0, 100)}…'
-                  : description,
+              description.truncated(100, ellipsis: '…'),
               style: TextStyle(color: Colors.grey.shade600, fontSize: 13),
             ),
           ],

@@ -48,7 +48,6 @@ class ValidatedTextField extends StatefulWidget {
 
 class _ValidatedTextFieldState extends State<ValidatedTextField> {
   bool _touched = false;
-  String? _errorText;
   late FocusNode _focusNode;
   bool _showPassword = false;
 
@@ -71,27 +70,18 @@ class _ValidatedTextFieldState extends State<ValidatedTextField> {
   }
 
   void _onFocusChange() {
-    if (!_focusNode.hasFocus && !_touched) {
-      setState(() => _touched = true);
-    }
-    if (!_focusNode.hasFocus) {
-      _validate();
-    }
+    if (!_focusNode.hasFocus) setState(() => _touched = true);
   }
 
   void _onTextChange() {
-    if (_touched) _validate();
+    if (_touched) setState(() {});
     widget.onChanged?.call(widget.controller.text);
   }
 
-  void _validate() {
-    if (widget.validator != null) {
-      setState(() => _errorText = widget.validator!(widget.controller.text));
-    }
-  }
-
   bool get _isValid =>
-      _touched && _errorText == null && widget.controller.text.isNotEmpty;
+      _touched &&
+      widget.controller.text.isNotEmpty &&
+      widget.validator?.call(widget.controller.text) == null;
 
   @override
   Widget build(BuildContext context) {
@@ -135,7 +125,6 @@ class _ValidatedTextFieldState extends State<ValidatedTextField> {
                 ? Icon(widget.prefixIcon)
                 : null,
             suffixIcon: effectiveSuffix,
-            errorText: _touched ? _errorText : null,
             border: OutlineInputBorder(borderRadius: BorderRadius.circular(12)),
             focusedBorder: OutlineInputBorder(
               borderRadius: BorderRadius.circular(12),
@@ -160,8 +149,6 @@ class _ValidatedTextFieldState extends State<ValidatedTextField> {
               borderSide: BorderSide(
                 color: _isValid
                     ? Colors.green.shade400
-                    : (_touched && _errorText != null)
-                    ? theme.colorScheme.error
                     : theme.colorScheme.outline,
               ),
             ),
@@ -177,13 +164,14 @@ class _ValidatedTextFieldState extends State<ValidatedTextField> {
               fontSize: 12,
             ),
           ),
-          validator: (v) {
-            setState(() => _touched = true);
-            _validate();
-            return _errorText;
-          },
-          onChanged: (_) {
-            if (_touched) _validate();
+          // Once touched, the field checks itself on every change.
+          autovalidateMode: _touched
+              ? AutovalidateMode.always
+              : AutovalidateMode.disabled,
+          validator: (value) {
+            // Submitting the form counts as touching the field.
+            if (!_touched) setState(() => _touched = true);
+            return widget.validator?.call(value);
           },
         ),
       ],

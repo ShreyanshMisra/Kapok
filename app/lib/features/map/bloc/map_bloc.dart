@@ -110,7 +110,12 @@ class MapBloc extends Bloc<MapEvent, MapState> {
     final region = _region;
     if (region == null) return true;
     if (_progress != null) return false;
-    if (region.status == 'failed') return !await _mapRepository.isOfflineMode();
+    // Clear Cache deleted the download, or it failed.
+    final isMissing =
+        region.status == 'completed' && _mapRepository.savedRegion == null;
+    if (isMissing || region.status == 'failed') {
+      return !await _mapRepository.isOfflineMode();
+    }
     try {
       final position = await _geolocationService.getCurrentPosition();
       final distance = _geolocationService.calculateDistance(

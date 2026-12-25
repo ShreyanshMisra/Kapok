@@ -17,7 +17,7 @@ Before 1.0.0+6, replayed changes used different code from live ones. After a res
 - **One path.** Repositories submit online and offline changes the same way, so a replay is the same write.
 - **In order.** If anything is waiting, new changes wait behind it. Otherwise an older edit could overwrite a newer one.
 - **Owned.** Each entry stores the user's ID and is replayed only while that user is signed in.
-- **Nothing dropped silently.** Changes the server refuses move to a second box. A banner offers Retry and Discard. Connection failures are retried after 1 second, 5 seconds, 30 seconds and 5 minutes, and again on reconnect or launch.
+- **Nothing dropped silently.** Changes the server refuses move to a second box. A banner offers Retry and Discard. Connection failures are retried after 1 second, 5 seconds, 30 seconds and then every 5 minutes until they succeed, and right away on reconnect, launch or return to the app. The timer matters: a phone with a network but no working internet may never report a reconnect.
 - **Only what can wait.** Tasks, team details, new teams and profile edits can be queued. Joining, leaving, removing members, transferring leadership, changing roles and deleting teams or accounts need a connection, because replaying them late could undo someone else's change.
 
 ## Consequences

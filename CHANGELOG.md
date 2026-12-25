@@ -10,6 +10,42 @@ of truth; update it in the same PR as the changelog entry.
 
 ## [Unreleased]
 
+### Launch crash and reliability fixes — build 1.0.0+7
+
+No Firestore rules change.
+
+**Fixed: the app closed at launch on iOS (build 1.0.0+6)**
+- Build 6 was the first one made with Xcode 27. Apps built with the iOS 27 SDK must adopt the UIScene life cycle, or iOS stops them before any Dart code runs. `Info.plist` now declares it, and a test checks that it stays there.
+
+**Offline**
+- Queued changes keep retrying until they are uploaded, and when the app is reopened. Before, a phone that had a network but no working internet could stop trying.
+- A change queued just as an upload finishes is no longer left waiting.
+- The offline banner clears as soon as any check finds the connection back.
+- Teams you were removed from, and deleted teams, no longer reappear offline.
+- Clear Cache reloads teams, tasks and the offline map right away. Before, the Teams tab stayed empty and the map wasn't saved again.
+
+**Tasks and teams**
+- "Mark as Completed" is offered only to people who can edit the task, and to members only once it is In Progress. Before, it always failed for them on pending tasks. The status list hides steps they can't take.
+- A Team Leader account that is only a member of a team no longer sees Edit and Delete on that team's tasks, which the server refused anyway.
+- Deleting a team also deletes its tasks, and the confirmation says so. They used to stay in the database, visible to admins.
+
+**Sign-up and forms**
+- New accounts can skip Create Team or Join Team. Before, someone without a team code couldn't get past that page without restarting the app.
+- Names, emails and team codes may have spaces around them, which autofill and pasting often add. A name made only of spaces is refused.
+- Form errors on the password reset, profile and team pages are translated.
+- A field's error goes away as soon as the text is valid. After a failed submit it stayed.
+- An error while signing up or resetting a password is shown once instead of twice.
+
+**Map**
+- Searching for an address with a slash, such as "12 1/2 Main St", works.
+- Pin images are added again when the map style loads, and retried if one fails. Leaving the map while it loads no longer reports a crash.
+- Task details show the map for places on the equator or the prime meridian.
+
+**Other**
+- Task cards, map previews and pins show text with emoji correctly. Cutting long text could split an emoji, and the text wasn't drawn.
+- Settings and About show the real version and build, such as "1.0.0 (7)".
+- Android: Crashlytics Gradle plugin 3.0.8 and Google services plugin 4.6.0, which support the Android Gradle plugin in use.
+
 ### Production readiness — build 1.0.0+6
 
 The Firestore rules for this build went live on 2026-12-22. Older builds keep working, except that choosing Admin at sign-up fails.

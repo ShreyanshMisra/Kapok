@@ -5,7 +5,7 @@
 - **Flutter**: 3.35.x (stable), Material Design 3
 - **Dart SDK**: ^3.9.2
 
-The FlutterFire packages are capped below the releases that adopted the iOS UIScene API, which needs Flutter ≥ 3.38. Lift the caps in `pubspec.yaml` after upgrading the Flutter SDK.
+The FlutterFire packages are capped below the releases that use Flutter's UIScene plugin API, which needs Flutter ≥ 3.38. Lift the caps in `pubspec.yaml` after upgrading the Flutter SDK. The app itself already uses the UIScene life cycle (see [Development notes](12_development_notes.md#ios-scene-life-cycle)).
 
 ## Key Dependencies
 
@@ -86,7 +86,7 @@ The FlutterFire packages are capped below the releases that adopted the iOS UISc
 - Bundle ID `com.afairresolution.kapok`, Apple team `9M48UX3QW7`, automatic signing
 - Native maps via the Mapbox Maps SDK; location via Geolocator (while-in-use only)
 - App privacy manifest at `ios/Runner/PrivacyInfo.xcprivacy`
-- Build with Xcode 26+ (required by App Store Connect)
+- Build with Xcode 27. App Store Connect requires the iOS 27 SDK from April 2027
 
 ### Android
 - Application ID / namespace `com.afairresolution.kapok`

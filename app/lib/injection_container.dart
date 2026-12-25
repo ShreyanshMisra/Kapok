@@ -31,7 +31,10 @@ final GetIt sl = GetIt.instance;
 void initializeDependencies() {
   sl
     ..registerLazySingleton(HiveService.new)
-    ..registerLazySingleton(NetworkChecker.new)
+    ..registerLazySingleton(
+      NetworkChecker.new,
+      dispose: (network) => network.dispose(),
+    )
     ..registerLazySingleton(() => GeolocationService(hive: sl()))
     ..registerLazySingleton(() => GeocodeService(hive: sl()))
     ..registerLazySingleton(() => OnboardingService(hive: sl()))
@@ -52,6 +55,7 @@ void initializeDependencies() {
             : (error, stack, reason) => FirebaseCrashlytics.instance
                   .recordError(error, stack, reason: reason),
       ),
+      dispose: (sync) => sync.dispose(),
     )
     ..registerLazySingleton(
       () => MapRepository(

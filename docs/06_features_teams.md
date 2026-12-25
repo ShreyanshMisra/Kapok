@@ -79,6 +79,7 @@ Form for joining existing teams.
 - Validation (required, exactly 6 characters)
 - Team Members and Team Leaders can join; Admins are sent back (they already see all teams)
 - Info card explaining how to get team code
+- **Skip** (`SkipTeamButton`, also on Create Team) when the page was opened by sign-up, which leaves no page to go back to
 
 **Error Handling:**
 - Invalid code → "Invalid team code"
@@ -175,4 +176,4 @@ Teams are stored at `teams/{teamId}`:
 
 **Close Team** (soft): sets `isActive` to `false`. The team document, members, and tasks are kept; closed teams can't be updated or joined (enforced in `firestore.rules`).
 
-**Delete Team** (hard), leader or admin only: deletes the team and its invite code, and removes it from each member's profile. Its tasks are not deleted.
+**Delete Team** (hard), leader or admin only: deletes the team and its invite code, removes it from each member's profile, and deletes its tasks. To keep the tasks, close the team instead.

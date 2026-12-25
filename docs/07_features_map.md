@@ -15,9 +15,9 @@ Pins come from `TaskBloc`, so they always match the Tasks tab. `MapBloc` handles
 
 One region of about 3 miles (4.8 km) around the user, or around the last searched address, is kept on the device. It covers zoom 13 to 16, the most detailed street tiles Mapbox has. Closer zooms reuse those tiles.
 
-- `MapBloc` checks every five minutes and downloads again once the user has moved half a mile.
+- `MapBloc` checks every five minutes and downloads again once the user has moved half a mile, or if the download failed or was deleted.
 - `OfflineMapSource` downloads the style and tiles into the Mapbox SDK's own store, which is where the map view reads when offline.
-- Signing out, deleting the account and Clear Cache delete the downloaded maps, because they show where the user has been.
+- Signing out, deleting the account and Clear Cache delete the downloaded maps, because they show where the user has been. After Clear Cache, the area around the user is downloaded again.
 
 Web has no offline maps: Mapbox GL JS can't store regions. The reasoning is in [ADR-003](adr/003-mapbox-offline-maps.md).
 

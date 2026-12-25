@@ -26,6 +26,28 @@ void main() {
 
   tearDown(() => app.stop());
 
+  group('getUserTeams', () {
+    test('forgets a team the user was removed from, and its tasks', () async {
+      app.userId = 'member';
+      when(
+        () => app.firebase.getUserTeams('member'),
+      ).thenAnswer((_) async => [makeTeam(), makeTeam(id: 'team2')]);
+      await app.teams.getUserTeams('member');
+      await app.cache.saveTask(makeTask('t1'));
+      await app.cache.saveTask(makeTask('t2', teamId: 'team2'));
+
+      when(
+        () => app.firebase.getUserTeams('member'),
+      ).thenAnswer((_) async => [makeTeam(id: 'team2')]);
+      await app.teams.getUserTeams('member');
+
+      app.online = false;
+      final offline = await app.teams.getUserTeams('member');
+      expect(offline.map((t) => t.id), ['team2']);
+      expect((await app.cache.getTasks()).map((t) => t.id), ['t2']);
+    });
+  });
+
   group('createTeam', () {
     test('online: keeps the code the server settled on', () async {
       await app.cache.saveUser(makeUser('leader', teamIds: ['old']));

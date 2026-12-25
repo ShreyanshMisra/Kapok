@@ -32,12 +32,16 @@ class NetworkChecker {
   /// Result of the latest check, for code that can't await one.
   bool get lastKnownOnline => _lastKnownOnline;
 
-  /// Emits on each change between online and offline.
-  late final Stream<bool> onConnectivityChanged = _connectivity
-      .onConnectivityChanged
-      .asyncMap((_) => isConnected(fresh: true))
-      .distinct()
-      .asBroadcastStream();
+  late final StreamController<bool> _changes = StreamController.broadcast(
+    onListen: () => _interfaces ??= _connectivity.onConnectivityChanged.listen(
+      (_) => unawaited(isConnected(fresh: true)),
+    ),
+  );
+  StreamSubscription<List<ConnectivityResult>>? _interfaces;
+
+  /// Emits whenever a check finds that the answer changed. Checks also run
+  /// when a network interface goes up or down.
+  Stream<bool> get onConnectivityChanged => _changes.stream;
 
   /// Whether the server is reachable. [fresh] skips the cached answer.
   Future<bool> isConnected({bool fresh = false}) {
@@ -61,9 +65,16 @@ class NetworkChecker {
     } catch (e) {
       Logger.network('Connectivity check failed', error: e);
     }
+    final changed = _checkedAt == null || online != _lastKnownOnline;
     _lastKnownOnline = online;
     _checkedAt = DateTime.now();
+    if (changed && !_changes.isClosed) _changes.add(online);
     return online;
+  }
+
+  Future<void> dispose() async {
+    await _interfaces?.cancel();
+    await _changes.close();
   }
 
   static Future<bool> _resolveFirestoreHost() async {

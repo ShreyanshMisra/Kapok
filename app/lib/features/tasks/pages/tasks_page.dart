@@ -6,14 +6,15 @@ import 'package:flutter_bloc/flutter_bloc.dart';
 import '../../../app/router.dart';
 import '../../../core/constants/app_colors.dart';
 import '../../../core/enums/task_status.dart';
-import '../../../core/enums/user_role.dart';
 import '../../../core/localization/app_localizations.dart';
 import '../../../core/services/hive_service.dart';
 import '../../../core/services/network_checker.dart';
 import '../../../core/services/sync_service.dart';
 import '../../../core/utils/snackbars.dart';
 import '../../../core/widgets/kapok_logo.dart';
+import '../../../data/models/task_access.dart';
 import '../../../data/models/task_model.dart';
+import '../../../data/models/team_model.dart';
 import '../../../data/models/user_model.dart';
 import '../../../data/repositories/team_repository.dart';
 import '../../../injection_container.dart';
@@ -116,16 +117,28 @@ class _TasksPageState extends State<TasksPage> {
     _setFilters(const TaskFilters());
   }
 
+  TeamModel? _team(String teamId) => context
+      .read<TeamBloc>()
+      .state
+      .teams
+      .where((team) => team.id == teamId)
+      .firstOrNull;
+
   /// Null while the name is unknown; the card then shows the ID.
   String? _teamName(String teamId) =>
-      context
-          .read<TeamBloc>()
-          .state
-          .teams
-          .where((team) => team.id == teamId)
-          .firstOrNull
-          ?.teamName ??
-      _fetchedTeamNames[teamId];
+      _team(teamId)?.teamName ?? _fetchedTeamNames[teamId];
+
+  /// Null when nobody is signed in.
+  TaskAccess? _accessTo(TaskModel task) {
+    final user = _user;
+    if (user == null) return null;
+    return TaskAccess(
+      task: task,
+      userId: user.id,
+      userRole: user.userRole,
+      team: _team(task.teamId),
+    );
+  }
 
   /// Null while the name is unknown; the card then shows the ID.
   String? _assigneeName(String? userId) {
@@ -211,7 +224,7 @@ class _TasksPageState extends State<TasksPage> {
                 _openTask(task);
               },
             ),
-            if (task.status != TaskStatus.completed)
+            if (_accessTo(task)?.canComplete ?? false)
               ListTile(
                 leading: const Icon(Icons.check_circle),
                 title: Text(l.markAsCompleted),
@@ -350,8 +363,6 @@ class _TasksPageState extends State<TasksPage> {
 
   Widget _buildTaskList(List<TaskModel> tasks) {
     final l = AppLocalizations.of(context);
-    final role = _user?.userRole;
-    final canReassign = role == UserRole.admin || role == UserRole.teamLeader;
     // Section headers (strings) followed by their tasks.
     final rows = <Object>[];
     for (final status in TaskStatus.values) {
@@ -379,16 +390,19 @@ class _TasksPageState extends State<TasksPage> {
             ),
           );
         }
+        final access = _accessTo(row);
         return EnhancedTaskCard(
           task: row,
           assigneeName: _assigneeName(row.assignedTo),
           teamName: _teamName(row.teamId),
           onTap: () => _openTask(row),
-          onComplete: row.status == TaskStatus.completed
-              ? null
-              : () => _completeTask(row),
+          onComplete: access?.canComplete ?? false
+              ? () => _completeTask(row)
+              : null,
           onShowOptions: () => _showTaskOptions(row),
-          onQuickAssign: canReassign ? () => _openTask(row) : null,
+          onQuickAssign: access?.isManager ?? false
+              ? () => _openTask(row)
+              : null,
         );
       },
     );

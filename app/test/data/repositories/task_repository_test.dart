@@ -119,6 +119,19 @@ void main() {
       verifyNever(() => app.firebase.updateTask(any()));
     });
 
+    test('a Team Leader account counts as a member in other teams', () async {
+      final task = makeTask('t1', assignedTo: 'someone');
+      serverHas(task);
+      await app.cache.saveTeam(makeTeam(memberIds: ['leader', 'other-leader']));
+
+      await expectLater(
+        edit(task, userId: 'other-leader', role: UserRole.teamLeader),
+        failsWith(AppErrorCode.taskEditDenied),
+      );
+      verifyNever(() => app.firebase.updateTask(any()));
+      await edit(task, userId: 'leader', role: UserRole.teamLeader);
+    });
+
     test('reports a server refusal instead of pretending it worked', () async {
       final task = makeTask('t1', assignedTo: 'member');
       serverHas(task);
@@ -150,8 +163,20 @@ void main() {
       expect(task.statusHistory.single, containsPair('changedBy', 'member'));
     });
 
+    test('members cannot move a task that is not theirs', () async {
+      serverHas(makeTask('t1', assignedTo: 'someone'));
+
+      await expectLater(
+        change(TaskStatus.inProgress, UserRole.teamMember),
+        failsWith(AppErrorCode.taskEditDenied),
+      );
+      verifyNever(() => app.firebase.updateTask(any()));
+    });
+
     test('members cannot skip or go back, leaders can', () async {
-      serverHas(makeTask('t1', status: TaskStatus.completed));
+      serverHas(
+        makeTask('t1', assignedTo: 'member', status: TaskStatus.completed),
+      );
 
       await expectLater(
         change(TaskStatus.pending, UserRole.teamMember),

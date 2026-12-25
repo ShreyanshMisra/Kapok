@@ -8,6 +8,7 @@ import '../../core/services/network_checker.dart';
 import '../../core/services/sync_operation.dart';
 import '../../core/services/sync_service.dart';
 import '../../core/utils/logger.dart';
+import '../models/task_access.dart';
 import '../models/task_model.dart';
 import '../sources/firebase_source.dart';
 import '../sources/hive_source.dart';
@@ -178,13 +179,16 @@ class TaskRepository {
         );
       });
 
-  /// Team members can edit only tasks assigned to them; leaders and admins
-  /// can edit any task.
-  bool canEditTask(TaskModel task, String userId, {String? userRole}) =>
-      _isLeaderOrAdmin(userRole) || task.assignedTo == userId;
-
-  bool _isLeaderOrAdmin(String? userRole) =>
-      userRole == UserRole.admin.value || userRole == UserRole.teamLeader.value;
+  Future<TaskAccess> _accessTo(
+    TaskModel task,
+    String userId,
+    String userRole,
+  ) async => TaskAccess(
+    task: task,
+    userId: userId,
+    userRole: UserRole.fromString(userRole),
+    team: await _hiveSource.getTeam(task.teamId),
+  );
 
   /// Saves the task edit form. [assignedTo] null means unassigned.
   Future<TaskModel> editTask({
@@ -202,7 +206,8 @@ class TaskRepository {
     denied: AppErrorCode.taskEditDenied,
     () async {
       final current = await getTask(taskId);
-      if (!canEditTask(current, userId, userRole: userRole)) {
+      final access = await _accessTo(current, userId, userRole);
+      if (!access.canEdit) {
         throw const TaskException(code: AppErrorCode.taskEditDenied);
       }
       final edited = current.copyWith(
@@ -212,7 +217,7 @@ class TaskRepository {
         category: category,
         assignedTo: assignedTo,
       );
-      return _saveChanges(_withStatus(edited, status, userId, userRole));
+      return _saveChanges(_withStatus(edited, status, access));
     },
   );
 
@@ -227,21 +232,19 @@ class TaskRepository {
     () async {
       final current = await getTask(taskId);
       if (current.status == newStatus) return current;
-      return _saveChanges(_withStatus(current, newStatus, userId, userRole));
+      final access = await _accessTo(current, userId, userRole);
+      if (!access.canEdit) {
+        throw const TaskException(code: AppErrorCode.taskEditDenied);
+      }
+      return _saveChanges(_withStatus(current, newStatus, access));
     },
   );
 
-  /// Moves [task] to [status] and records it in the history. Team members can
-  /// only go one step forward; leaders and admins can skip and reverse.
-  TaskModel _withStatus(
-    TaskModel task,
-    TaskStatus status,
-    String userId,
-    String userRole,
-  ) {
+  /// Moves [task] to [status], if [access] allows it, and records it in the
+  /// history.
+  TaskModel _withStatus(TaskModel task, TaskStatus status, TaskAccess access) {
     if (task.status == status) return task;
-    final oneStepForward = status.index == task.status.index + 1;
-    if (!oneStepForward && !_isLeaderOrAdmin(userRole)) {
+    if (!access.allowsStep(status)) {
       throw const TaskException(code: AppErrorCode.statusChangeNotAllowed);
     }
     final now = DateTime.now();
@@ -252,7 +255,7 @@ class TaskRepository {
         ...task.statusHistory,
         {
           'status': status.value,
-          'changedBy': userId,
+          'changedBy': access.userId,
           'changedAt': now.toIso8601String(),
           'previousStatus': task.status.value,
         },

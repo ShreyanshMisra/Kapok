@@ -12,6 +12,7 @@ import 'package:mapbox_maps_flutter/mapbox_maps_flutter.dart';
 import '../../../core/constants/app_colors.dart';
 import '../../../data/models/task_model.dart';
 import '../../../core/utils/logger.dart';
+import '../../../core/utils/text_utils.dart';
 import '../models/map_camera_state.dart';
 import '../models/map_controller.dart';
 
@@ -58,14 +59,21 @@ class MapboxMobileController implements MapController {
   /// Sets the MapboxMap instance from the widget callback
   void setMapboxMap(MapboxMap map) {
     _mapboxMap = map;
-    _initializeMap();
+    unawaited(_initializeMap(map));
   }
 
-  Future<void> _initializeMap() async {
-    if (_mapboxMap == null) return;
+  /// The page can close while this runs, so check [map] after each await.
+  Future<void> _initializeMap(MapboxMap map) async {
+    try {
+      await _setUp(map);
+    } catch (e) {
+      Logger.map('Could not set up the map', error: e);
+    }
+    if (_mapboxMap == map) onMapReady?.call();
+  }
 
-    // Set up camera idle listener
-    _mapboxMap!.setCamera(
+  Future<void> _setUp(MapboxMap map) async {
+    await map.setCamera(
       CameraOptions(
         center: Point(
           coordinates: Position(
@@ -81,10 +89,12 @@ class MapboxMobileController implements MapController {
 
     // Register custom marker images for task pins
     await _registerMarkerImages();
+    if (_mapboxMap != map) return;
 
     // Create annotation manager for task markers
-    _taskAnnotationManager = await _mapboxMap!.annotations
-        .createPointAnnotationManager();
+    final manager = await map.annotations.createPointAnnotationManager();
+    if (_mapboxMap != map) return;
+    _taskAnnotationManager = manager;
 
     // Set up tap listener for annotations ONCE during initialization
     // The listener references _taskAnnotationMap which is updated when markers change
@@ -100,9 +110,12 @@ class MapboxMobileController implements MapController {
 
     // Set up interaction settings
     _updateInteractionSettings();
+  }
 
-    // Notify that map is ready
-    onMapReady?.call();
+  /// Images added before the style loaded can be lost with the old style.
+  Future<void> _onStyleLoaded() {
+    _markerImagesRegistered = false;
+    return _registerMarkerImages();
   }
 
   bool _showsUserLocation = true;
@@ -135,69 +148,65 @@ class MapboxMobileController implements MapController {
   Future<void> _registerMarkerImages() async {
     if (_mapboxMap == null || _markerImagesRegistered) return;
 
-    try {
-      // Create and register marker images for each priority with star counts
+    // Create marker images for each priority with star counts. If one fails,
+    // the next marker update tries again.
+    final added = [
       await _addMarkerImage(
         _MarkerIcons.high,
         _activeMarkerColor,
         Icons.star,
         starCount: 3,
-      );
+      ),
       await _addMarkerImage(
         _MarkerIcons.medium,
         _activeMarkerColor,
         Icons.star,
         starCount: 2,
-      );
+      ),
       await _addMarkerImage(
         _MarkerIcons.low,
         _activeMarkerColor,
         Icons.star,
         starCount: 1,
-      );
+      ),
       await _addMarkerImage(
         _MarkerIcons.completed,
         _completedColor,
         Icons.check_circle,
         starCount: 0,
-      );
-
-      _markerImagesRegistered = true;
-    } catch (e) {
-      Logger.map('Error registering marker images', error: e);
-    }
+      ),
+    ];
+    _markerImagesRegistered = !added.contains(false);
   }
 
-  /// Create a marker image with the specified color and icon, then add it to the map
-  Future<void> _addMarkerImage(
+  /// Draws a marker image and adds it to the map. Returns whether that worked.
+  Future<bool> _addMarkerImage(
     String name,
     Color color,
     IconData icon, {
     int starCount = 0,
   }) async {
-    if (_mapboxMap == null) return;
-
     try {
       final imageData = await _createMarkerImageData(
         color,
         icon,
         starCount: starCount,
       );
-      if (imageData != null) {
-        // Add image to map style using MbxImage
-        final mbxImage = MbxImage(width: 64, height: 80, data: imageData);
-        await _mapboxMap!.style.addStyleImage(
-          name,
-          2.0, // pixel ratio for retina displays
-          mbxImage,
-          false, // sdf (signed distance field) - false for regular images
-          [], // stretch X ranges
-          [], // stretch Y ranges
-          null, // content insets
-        );
-      }
+      final map = _mapboxMap;
+      if (imageData == null || map == null) return false;
+      await map.style.addStyleImage(
+        name,
+        2.0, // pixel ratio for retina displays
+        MbxImage(width: 64, height: 80, data: imageData),
+        false, // sdf (signed distance field) - false for regular images
+        [], // stretch X ranges
+        [], // stretch Y ranges
+        null, // content insets
+      );
+      return true;
     } catch (e) {
       Logger.map('Error adding marker image $name', error: e);
+      return false;
     }
   }
 
@@ -429,8 +438,8 @@ class MapboxMobileController implements MapController {
             iconImage: iconImage,
             iconSize: 0.6, // Scale down the 64x80 image
             iconAnchor: IconAnchor.BOTTOM, // Anchor at bottom of pin
-            textField: task.title.length > 20
-                ? '${task.title.substring(0, 17)}...'
+            textField: task.title.characters.length > 20
+                ? task.title.truncated(17)
                 : task.title,
             textSize: 11.0,
             textOffset: [0.0, 0.5], // Position text below the pin
@@ -507,6 +516,7 @@ class MapboxMobileController implements MapController {
       ),
       styleUri: styleUri,
       onMapCreated: setMapboxMap,
+      onStyleLoadedListener: (_) => unawaited(_onStyleLoaded()),
       onMapIdleListener: (mapIdleEventData) async {
         final currentCamera = await getCurrentCamera();
         if (currentCamera != null) {

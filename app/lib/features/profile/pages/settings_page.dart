@@ -21,8 +21,11 @@ import '../../auth/bloc/auth_event.dart';
 import '../../auth/widgets/sign_out_flow.dart';
 import '../../teams/bloc/team_bloc.dart';
 import '../../teams/bloc/team_event.dart';
+import '../../map/bloc/map_bloc.dart';
+import '../../map/bloc/map_event.dart';
 import '../../tasks/bloc/task_bloc.dart';
 import '../../tasks/bloc/task_event.dart';
+import '../../../core/widgets/app_version.dart';
 import '../../../core/widgets/kapok_logo.dart';
 import '../../../core/utils/logger.dart';
 
@@ -161,7 +164,7 @@ class _SettingsPageState extends State<SettingsPage> {
           _buildSection(AppLocalizations.of(context).about, [
             ListTile(
               title: Text(AppLocalizations.of(context).appVersionLabel),
-              subtitle: Text(AppLocalizations.of(context).appVersion),
+              subtitle: const AppVersion(),
               onTap: () {},
             ),
             Padding(
@@ -379,6 +382,12 @@ class _SettingsPageState extends State<SettingsPage> {
     if (!mounted) return;
     context.read<TaskBloc>().add(const TaskReset());
     context.read<TeamBloc>().add(const TeamReset());
+    // Load everything again, or the other tabs stay empty and no map is
+    // available offline. Tasks follow once the teams are known.
+    if (userId != null) {
+      context.read<TeamBloc>().add(LoadUserTeams(userId: userId));
+    }
+    context.read<MapBloc>().add(const OfflineBubbleRefreshRequested());
     setState(() {});
     showMessage(context, l.cacheClearedSuccessfully);
   }

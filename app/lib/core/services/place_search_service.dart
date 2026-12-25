@@ -16,10 +16,18 @@ class PlaceSearchService {
 
   /// Matches for [query], best first. Throws if the request fails.
   Future<List<PlaceResult>> search(String query) async {
-    final uri = Uri.https(
-      'api.mapbox.com',
-      '/geocoding/v5/mapbox.places/$query.json',
-      {'access_token': _accessToken, 'limit': '5'},
+    final uri = Uri(
+      scheme: 'https',
+      host: 'api.mapbox.com',
+      // As segments, so a slash in "12 1/2 Main St" is escaped. A semicolon
+      // would separate two searches, which this endpoint refuses.
+      pathSegments: [
+        'geocoding',
+        'v5',
+        'mapbox.places',
+        '${query.replaceAll(';', ' ')}.json',
+      ],
+      queryParameters: {'access_token': _accessToken, 'limit': '5'},
     );
     final response = await _client.get(uri).timeout(const Duration(seconds: 8));
     if (response.statusCode != 200) {

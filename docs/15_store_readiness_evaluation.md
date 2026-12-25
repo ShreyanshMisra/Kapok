@@ -1,6 +1,6 @@
 # Kapok – App Store & Google Play Readiness Evaluation
 
-**Updated:** 2026-12-24 · **Next build:** `1.0.0+6` (`app/pubspec.yaml`) · **Plan:** iOS first, then Android
+**Updated:** 2026-12-24 · **Next build:** `1.0.0+7` (`app/pubspec.yaml`) · **Plan:** iOS first, then Android
 
 This is the only place release status is kept. Update it when something changes.
 
@@ -8,7 +8,9 @@ This is the only place release status is kept. Update it when something changes.
 
 | Area | State |
 | --- | --- |
-| iOS identifiers, signing, privacy manifest | Done. Build 1.0.0+2 is in App Store Connect |
+| iOS identifiers, signing, privacy manifest | Done |
+| Launch on iOS | Build 1.0.0+6 closes at launch, so don't promote it. Fixed in 1.0.0+7 and checked in the iOS 27.3 simulator. **Still to check on a real iPhone** |
+| Launch on Android | **Not checked.** The 1.0.0+7 bundle builds and is signed. Read the pre-launch report in Play Console before inviting testers |
 | Firestore rules | Done. The current rules went live on 2026-12-22 |
 | Admin role | Done. Nobody can choose Admin; it is granted in the Firebase console |
 | Test accounts | Change or delete them before release |
@@ -19,7 +21,7 @@ This is the only place release status is kept. Update it when something changes.
 | `teamIds` backfill | Done. Run on 2026-12-22, 20 profiles updated |
 | Separate development project | Not created. Debug builds use production |
 | Account deletion, location denied, export compliance | Done |
-| Tests | Unit and repository tests pass. Rules pass 86 of 86 cases through the Rules API. The emulator version runs in CI |
+| Tests | Unit and repository tests pass. Rules pass 87 of 87 cases in the emulator (2026-12-24), which also runs in CI |
 
 ## 1. Methodology (2026-10-24 review)
 
@@ -27,7 +29,7 @@ This is the only place release status is kept. Update it when something changes.
 - Policy-relevant code paths: account deletion, location handling, legal text, debug/test UI reachability, release logging, bundled assets.
 - Verified the location-denied fix in the web build (storage cleared, geolocation denied).
 - `flutter analyze` (no errors or warnings) and `flutter test` (all pass).
-- **Not done:** an Android release build. This Mac has never run a Gradle build, and the first one needs several GB of disk.
+- **Not done in that review:** an Android release build. Release bundles have been built since.
 
 ## 2. Remaining Items Before Submission
 
@@ -68,7 +70,7 @@ This is the only place release status is kept. Update it when something changes.
 
 ## 5. Open Risks & Notes
 
-- **UIScene lifecycle**: FlutterFire is capped below the UIScene-adopting releases until Flutter ≥ 3.38. Apple will eventually require UIScene; plan the Flutter upgrade.
+- **UIScene lifecycle**: required for apps built with the iOS 27 SDK, and adopted in 1.0.0+7 through `Info.plist`. Flutter documents this for 3.38 and later; Kapok is on 3.35.4. Plan the upgrade to 3.41 or later, which also lifts the FlutterFire caps. See [Development notes](12_development_notes.md#ios-scene-life-cycle).
 - **User-generated content (guideline 1.2)**: tasks are user-written but only visible inside invite-code teams. Low risk; be ready to explain moderation (leaders can delete tasks and remove members).
 - **Analytics events**: only Firebase's automatic events are collected. Disclosures cover them.
 
@@ -103,7 +105,7 @@ This is the only place release status is kept. Update it when something changes.
 - [ ] CI is green
 - [ ] Rules deployed first, if they changed
 - [ ] Offline maps and an offline task checked on a real phone
-- [ ] `pod install`; smoke test on a real iPhone (and an Android device once Android is set up)
+- [ ] Open the build in a simulator running the newest iOS, and on a real iPhone, **before** uploading. Check Play Console's pre-launch report for Android
 - [ ] Update screenshots/metadata if the UI changed
 - [ ] TestFlight / Play internal testing for ≥48 hours, then promote
 - [ ] Watch Crashlytics for 72 hours; tag the release commit

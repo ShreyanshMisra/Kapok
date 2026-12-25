@@ -1,4 +1,5 @@
 import 'dart:async';
+import 'dart:math';
 
 import '../../data/models/task_model.dart';
 import '../../data/models/team_model.dart';
@@ -56,14 +57,18 @@ class SyncService {
   final String? Function() _currentUserId;
   final void Function(Object, StackTrace, String)? _reportError;
 
-  /// Waits between attempts after a transient failure. Once used up, the queue
-  /// waits for the next connectivity change, launch or new change.
+  /// Waits between attempts while changes are queued. The last one repeats
+  /// until everything is uploaded, because a phone on a weak signal may never
+  /// report that its connection came back. Empty turns retries off.
   final List<Duration> retryDelays;
 
   StreamSubscription<bool>? _connectivitySubscription;
   Timer? _retryTimer;
   int _retryCount = 0;
   Future<void>? _running;
+
+  /// Set when a change is queued after the running upload last read the queue.
+  bool _hasUnseenChanges = false;
   int _lastKeyMicros = 0;
 
   final _states = StreamController<SyncState>.broadcast();
@@ -78,9 +83,7 @@ class SyncService {
     _connectivitySubscription = _networkChecker.onConnectivityChanged.listen((
       online,
     ) {
-      if (!online) return;
-      _retryCount = 0;
-      unawaited(syncPendingChanges());
+      if (online) retryNow();
     });
     _refreshState();
     unawaited(syncPendingChanges());
@@ -105,9 +108,15 @@ class SyncService {
       }
     }
     await _enqueue(operation);
+    retryNow();
+    return null;
+  }
+
+  /// Tries again right away and restarts the retry schedule, for example when
+  /// the user comes back to the app.
+  void retryNow() {
     _retryCount = 0;
     unawaited(syncPendingChanges());
-    return null;
   }
 
   Future<void> _enqueue(SyncOperation operation) async {
@@ -118,27 +127,34 @@ class SyncService {
       ...operation.toStored(),
       'ownerId': _currentUserId(),
     });
+    _hasUnseenChanges = true;
     _refreshState();
   }
 
   /// Uploads queued changes. Calls made while an upload is running share it.
-  Future<void> syncPendingChanges() =>
-      _running ??= _drain().whenComplete(() => _running = null);
+  /// One that is about to finish starts over if something was queued meanwhile.
+  Future<void> syncPendingChanges() => _running ??= _drain().whenComplete(() {
+    _running = null;
+    return _hasUnseenChanges ? syncPendingChanges() : null;
+  });
 
   Future<void> _drain() async {
     _retryTimer?.cancel();
+    _hasUnseenChanges = false;
     if (_ownEntries().isEmpty) {
       _refreshState();
       return;
     }
-    if (!await _networkChecker.isConnected()) {
+    if (!await _networkChecker.isConnected(fresh: true)) {
       _refreshState();
+      _scheduleRetry();
       return;
     }
 
     _setState(SyncState.syncing);
     // Re-read each time: changes can be queued while this is running.
     while (true) {
+      _hasUnseenChanges = false;
       final entries = _ownEntries();
       if (entries.isEmpty) break;
       final (key, stored) = entries.first;
@@ -173,9 +189,10 @@ class SyncService {
   }
 
   void _scheduleRetry() {
-    if (_retryCount >= retryDelays.length) return;
+    if (retryDelays.isEmpty || _states.isClosed) return;
+    final delay = retryDelays[min(_retryCount++, retryDelays.length - 1)];
     _retryTimer?.cancel();
-    _retryTimer = Timer(retryDelays[_retryCount++], syncPendingChanges);
+    _retryTimer = Timer(delay, syncPendingChanges);
   }
 
   Future<Object?> _apply(SyncOperation op) async {
@@ -271,6 +288,7 @@ class SyncService {
       await _hive.syncBox.put(key, stored);
       await _hive.failedSyncBox.delete(key);
     }
+    _hasUnseenChanges = true;
     _retryCount = 0;
     await syncPendingChanges();
   }

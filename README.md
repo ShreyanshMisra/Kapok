@@ -111,7 +111,7 @@ Kapok/
 - [Flutter SDK](https://docs.flutter.dev/get-started/install) 3.35.4 (stable; Dart ^3.9.2)
 - [Firebase CLI](https://firebase.google.com/docs/cli) (for rules deploys)
 - Mapbox public access token (`pk.*`)
-- Xcode 26+ for iOS, Android Studio / SDK for Android
+- Xcode 27 for iOS, Android Studio / SDK for Android
 
 ### Setup
 

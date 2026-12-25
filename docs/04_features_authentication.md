@@ -17,7 +17,7 @@ The authentication system handles user registration, login, password reset, and 
 7. `AuthAuthenticated` state emitted
 8. Navigation is determined by profile state:
    - **First-ever login:** navigate to `/about` (About page as post-login landing)
-   - **Needs onboarding** (no role set, or leader/member without `teamId`): navigate to `/role-selection`
+   - **Needs onboarding** (an account without a saved profile): navigate to `/role-selection`
    - **New signup:** route by role — Team Leader → Create Team, Team Member → Join Team
    - **Otherwise:** navigate to `/home`
 
@@ -27,7 +27,7 @@ The authentication system handles user registration, login, password reset, and 
    - Full name
    - Email
    - Password (with confirmation)
-   - Account type (Team Member, Team Leader, Admin)
+   - Account type (Team Member or Team Leader)
    - Professional role (Medical, Engineering, etc.)
 2. User must accept Terms of Service
 3. `SignUpRequested` event dispatched
@@ -37,7 +37,7 @@ The authentication system handles user registration, login, password reset, and 
 7. User redirected to role-appropriate setup:
    - Team Leader → Create Team page
    - Team Member → Join Team page
-   - Admin → Home page
+8. **Skip** on either page goes on without a team. They can create or join one later from the Teams tab
 
 ### Password Reset Flow
 
@@ -154,5 +154,7 @@ The `Validators` class provides:
 - `validateEmail()`: Valid email format required
 - `validatePassword()`: Minimum 6 characters
 - `validateName()`: 2-50 characters
+
+Names, emails and team codes are trimmed before they are checked.
 
 The sign-up page also checks that both passwords match.
