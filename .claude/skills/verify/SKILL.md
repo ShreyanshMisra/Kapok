@@ -3,7 +3,9 @@ name: verify
 description: Run Kapok in a browser with sample data and check a change on screen. Use after changing anything a user can see, or when asked to run, click through or screenshot the app.
 ---
 
-The demo build keeps its data in memory, so nothing reaches Firebase. Don't sign in to a normal build to check something: it uses the live database.
+The demo build replaces Firebase with an in-memory backend, so nothing reaches Firebase. The app's cache, settings and queued changes stay in the browser, so clear the site's data when a check needs a clean start. Don't sign in to a normal build to check something: it uses the live database.
+
+The build needs `app/.env`, which git ignores. If it is missing, copy `app/.env.example` to it.
 
 From `app/`:
 
