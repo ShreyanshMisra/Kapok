@@ -73,7 +73,7 @@ Remembered by `ThemeCubit`.
 #### 4. Data
 | Action | Description |
 |--------|-------------|
-| Clear Cache | Shows the approximate size. Removes cached teams, tasks, downloaded maps and task filters. Keeps the user's profile, changes waiting to upload, and preferences |
+| Clear Cache | Shows the approximate size. Removes cached teams, tasks, downloaded maps and task filters. Keeps the user's profile, changes waiting to upload, and preferences. Teams, tasks and the map around the user are then loaded again |
 
 Analytics and crash reporting have no in-app toggle; collection defaults are applied by `AnalyticsService`. The privacy policy does not promise an in-app opt-out.
 

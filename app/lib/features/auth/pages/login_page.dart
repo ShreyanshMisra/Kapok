@@ -37,6 +37,8 @@ class _LoginPageState extends State<LoginPage> {
       body: SafeArea(
         child: BlocListener<AuthBloc, AuthState>(
           listener: (context, state) {
+            // Sign Up and Forgot Password open on top and show their own errors.
+            if (ModalRoute.of(context)?.isCurrent != true) return;
             if (state is AuthError) {
               ScaffoldMessenger.of(context).showSnackBar(
                 SnackBar(

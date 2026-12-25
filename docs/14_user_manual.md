@@ -12,12 +12,11 @@ _Applies to Kapok 1.0.0 on iPhone (iOS 15+) and Android. Last updated 2026-12-22
 4. Select your account type:
    - **Team Member**: Join existing teams and complete tasks
    - **Team Leader**: Create and manage teams
-   - **Admin**: Oversee all teams
 5. Select your specialty (Medical, Engineering, etc.)
 6. Read and accept the Terms of Service
 7. Tap **Create Account**
 
-New Team Leaders are taken to **Create Team** and new Team Members to **Join Team**. The first time you sign in, you'll see the About page. Tap **Continue** to get started.
+New Team Leaders are taken to **Create Team** and new Team Members to **Join Team**. If you don't have a team yet, tap **Skip**; you can do this later from the Teams tab. The first time you sign in, you'll see the About page. Tap **Continue** to get started.
 
 ### Signing In
 
@@ -59,7 +58,7 @@ New Team Leaders are taken to **Create Team** and new Team Members to **Join Tea
 ### Closing or Deleting a Team (Team Leaders and Admins)
 
 - **Close Team** (menu ⋮): the team becomes inactive but its history is kept
-- **Delete Team** (menu ⋮): permanently removes the team (asks for confirmation)
+- **Delete Team** (menu ⋮): permanently removes the team and its tasks (asks for confirmation)
 
 ### Editing a Team (Team Leaders)
 
@@ -126,7 +125,7 @@ Don't enter any person's name in the task text.
 3. Tap the pencil icon to edit (title, description, status, category, priority, assignee), then **Save**
 4. To delete, tap the trash icon and confirm
 
-**Who can edit a task:** Team members can only edit tasks that are assigned to them. Team leaders and admins can edit any task within their teams.
+**Who can edit a task:** Team members can only edit tasks that are assigned to them. Team leaders can edit any task in the teams they lead, and admins any task.
 
 ### Task Priorities
 
@@ -143,6 +142,8 @@ Don't enter any person's name in the task text.
 | **Pending** | Not started |
 | **In Progress** | Currently being worked on |
 | **Completed** | Finished |
+
+Team members move a task one step at a time: Pending, then In Progress, then Completed. Team leaders and admins can skip steps or go back.
 
 ---
 

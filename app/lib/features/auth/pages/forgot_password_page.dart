@@ -126,7 +126,10 @@ class _ForgotPasswordPageState extends State<ForgotPasswordPage> {
                           ),
                         ),
                       ),
-                      validator: Validators.validateEmail,
+                      validator: (v) => Validators.validateEmail(
+                        v,
+                        l10n: AppLocalizations.of(context),
+                      ),
                     ),
                     const SizedBox(height: 24),
 

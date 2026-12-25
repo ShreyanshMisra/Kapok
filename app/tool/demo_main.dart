@@ -262,6 +262,7 @@ class DemoBackend implements FirebaseSource {
   Future<void> deleteTeam(TeamModel t) async {
     await _lag();
     teams.remove(t.id);
+    tasks.removeWhere((_, task) => task.teamId == t.id);
   }
 
   @override

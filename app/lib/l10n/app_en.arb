@@ -1,6 +1,5 @@
 {
   "@@locale": "en",
-  "appVersion": "1.0.0",
   "login": "Login",
   "createAccount": "Create Account",
   "email": "Email",
@@ -561,7 +560,7 @@
       }
     }
   },
-  "deleteTeamConfirm": "Are you sure you want to permanently delete this team? This action cannot be undone. All team members will be removed from the team.",
+  "deleteTeamConfirm": "Are you sure you want to permanently delete this team and all its tasks? This action cannot be undone. All team members will be removed from the team.",
   "deletingTeam": "Deleting team...",
   "leaveTeamConfirm": "Are you sure you want to leave {team}? Any tasks assigned to you in this team will be unassigned.",
   "@leaveTeamConfirm": {

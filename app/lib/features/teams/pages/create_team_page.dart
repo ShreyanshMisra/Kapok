@@ -9,6 +9,7 @@ import '../../auth/bloc/auth_bloc.dart';
 import '../../auth/bloc/auth_event.dart';
 import '../../auth/bloc/auth_state.dart';
 import '../bloc/team_bloc.dart';
+import '../widgets/skip_team_button.dart';
 import '../bloc/team_event.dart';
 import '../bloc/team_state.dart';
 import '../widgets/team_created_dialog.dart';
@@ -64,7 +65,7 @@ class _CreateTeamPageState extends State<CreateTeamPage> {
         title: Text(AppLocalizations.of(context).createTeam),
         centerTitle: true,
         elevation: 0,
-        actions: const [KapokLogo()],
+        actions: const [SkipTeamButton(), KapokLogo()],
       ),
       body: BlocListener<TeamBloc, TeamState>(
         listener: (context, state) {
@@ -132,7 +133,10 @@ class _CreateTeamPageState extends State<CreateTeamPage> {
                       ),
                     ),
                   ),
-                  validator: Validators.validateName,
+                  validator: (v) => Validators.validateName(
+                    v,
+                    l10n: AppLocalizations.of(context),
+                  ),
                 ),
                 const SizedBox(height: 16),
 

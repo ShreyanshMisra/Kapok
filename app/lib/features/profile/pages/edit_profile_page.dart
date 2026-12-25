@@ -2,6 +2,7 @@ import 'package:flutter/material.dart';
 import 'package:flutter_bloc/flutter_bloc.dart';
 import '../../../core/constants/app_colors.dart';
 import '../../../core/localization/app_localizations.dart';
+import '../../../core/utils/text_utils.dart';
 import '../../../core/utils/validators.dart';
 import '../../../features/auth/bloc/auth_bloc.dart';
 import '../../../features/auth/bloc/auth_event.dart';
@@ -129,7 +130,10 @@ class _EditProfilePageState extends State<EditProfilePage> {
                   labelText: localizations.fullName,
                   prefixIcon: const Icon(Icons.person_outlined),
                 ),
-                validator: Validators.validateName,
+                validator: (v) => Validators.validateName(
+                  v,
+                  l10n: AppLocalizations.of(context),
+                ),
               ),
               const SizedBox(height: 16),
 
@@ -204,7 +208,7 @@ class _EditProfilePageState extends State<EditProfilePage> {
           radius: 60,
           backgroundColor: theme.colorScheme.primary.withValues(alpha: 0.15),
           child: Text(
-            name.isNotEmpty ? name[0].toUpperCase() : '?',
+            name.initial,
             style: TextStyle(
               fontSize: 40,
               color: theme.colorScheme.primary,

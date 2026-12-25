@@ -98,12 +98,6 @@ abstract class AppLocalizations {
     Locale('es'),
   ];
 
-  /// No description provided for @appVersion.
-  ///
-  /// In en, this message translates to:
-  /// **'1.0.0'**
-  String get appVersion;
-
   /// No description provided for @login.
   ///
   /// In en, this message translates to:
@@ -2489,7 +2483,7 @@ abstract class AppLocalizations {
   /// No description provided for @deleteTeamConfirm.
   ///
   /// In en, this message translates to:
-  /// **'Are you sure you want to permanently delete this team? This action cannot be undone. All team members will be removed from the team.'**
+  /// **'Are you sure you want to permanently delete this team and all its tasks? This action cannot be undone. All team members will be removed from the team.'**
   String get deleteTeamConfirm;
 
   /// No description provided for @deletingTeam.

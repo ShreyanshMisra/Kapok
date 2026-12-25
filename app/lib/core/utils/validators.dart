@@ -1,47 +1,49 @@
 import '../localization/app_localizations.dart';
 
-/// Checks for form fields. Without [AppLocalizations] the messages are in
-/// English.
+/// Checks for form fields. Names and emails are trimmed first, as the forms do
+/// before saving.
 abstract final class Validators {
-  static String? validateEmail(String? value, {AppLocalizations? l10n}) {
-    if (value == null || value.isEmpty) {
-      return l10n?.validationEmailRequired ?? 'Email is required';
+  static String? validateEmail(
+    String? value, {
+    required AppLocalizations l10n,
+  }) {
+    final text = value?.trim() ?? '';
+    if (text.isEmpty) {
+      return l10n.validationEmailRequired;
     }
     final emailRegex = RegExp(
       r'^[a-zA-Z0-9._%+-]+@[a-zA-Z0-9.-]+\.[a-zA-Z]{2,}$',
     );
-    if (!emailRegex.hasMatch(value)) {
-      return l10n?.validationEmailInvalid ??
-          'Please enter a valid email address';
+    if (!emailRegex.hasMatch(text)) {
+      return l10n.validationEmailInvalid;
     }
     return null;
   }
 
-  static String? validatePassword(String? value, {AppLocalizations? l10n}) {
+  static String? validatePassword(
+    String? value, {
+    required AppLocalizations l10n,
+  }) {
     if (value == null || value.isEmpty) {
-      return l10n?.validationPasswordRequired ?? 'Password is required';
+      return l10n.validationPasswordRequired;
     }
     if (value.length < 6) {
-      return l10n?.validationPasswordTooShort ??
-          'Password must be at least 6 characters';
+      return l10n.validationPasswordTooShort;
     }
     return null;
   }
 
-  static String? validateName(String? value, {AppLocalizations? l10n}) {
-    if (value == null || value.isEmpty) {
-      return l10n?.validationNameRequired ?? 'Name is required';
+  static String? validateName(String? value, {required AppLocalizations l10n}) {
+    final text = value?.trim() ?? '';
+    if (text.isEmpty) {
+      return l10n.validationNameRequired;
     }
-    if (value.length < 2) {
-      return l10n?.validationNameTooShort ??
-          'Name must be at least 2 characters';
+    if (text.length < 2) {
+      return l10n.validationNameTooShort;
     }
-    if (value.length > 50) {
-      return l10n?.validationNameTooLong ??
-          'Name must be less than 50 characters';
+    if (text.length > 50) {
+      return l10n.validationNameTooLong;
     }
     return null;
   }
-
-  // ─────────────────────────── Team code ───────────────────────
 }

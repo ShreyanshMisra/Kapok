@@ -1,5 +1,6 @@
 import 'package:flutter/material.dart';
 import '../core/localization/app_localizations.dart';
+import '../core/widgets/app_version.dart';
 import '../core/widgets/kapok_logo.dart';
 import 'router.dart';
 
@@ -193,8 +194,8 @@ class AboutPage extends StatelessWidget {
     return Center(
       child: Column(
         children: [
-          Text(
-            '${AppLocalizations.of(context).appVersionLabel} ${AppLocalizations.of(context).appVersion}',
+          AppVersion(
+            label: AppLocalizations.of(context).appVersionLabel,
             style: Theme.of(context).textTheme.bodyMedium?.copyWith(
               color: Theme.of(
                 context,

@@ -119,7 +119,10 @@ class _EditTeamPageState extends State<EditTeamPage> {
                       ),
                     ),
                   ),
-                  validator: Validators.validateName,
+                  validator: (v) => Validators.validateName(
+                    v,
+                    l10n: AppLocalizations.of(context),
+                  ),
                 ),
                 const SizedBox(height: 16),
 

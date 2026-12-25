@@ -53,8 +53,27 @@ class HiveSource {
           .where((team) => team.isMember(userId) || team.isLeader(userId))
           .toList();
 
-  Future<void> cacheTeams(List<TeamModel> teams) =>
-      _hive.teamsBox.putAll({for (final t in teams) t.id: t.toJson()});
+  /// Caches [teams] and drops cached teams matching [scope] that are no longer
+  /// among them, with their tasks, so a team the user was removed from doesn't
+  /// reappear offline.
+  Future<void> replaceTeams(
+    List<TeamModel> teams, {
+    required bool Function(TeamModel team) scope,
+  }) async {
+    final current = {for (final team in teams) team.id};
+    final stale = {
+      for (final cached in _parse(_hive.teamsBox.values, TeamModel.fromJson))
+        if (scope(cached) && !current.contains(cached.id)) cached.id,
+    };
+    if (stale.isNotEmpty) {
+      await _hive.teamsBox.deleteAll(stale);
+      await replaceTasks(
+        const [],
+        scope: (task) => stale.contains(task.teamId),
+      );
+    }
+    await _hive.teamsBox.putAll({for (final t in teams) t.id: t.toJson()});
+  }
 
   Future<void> deleteTeam(String teamId) => _hive.teamsBox.delete(teamId);
 

@@ -25,7 +25,7 @@ class MapCameraMoved extends MapEvent {
 }
 
 /// Updates the offline region. Without [force] this happens only if the user
-/// has moved away from the current one or its download failed.
+/// has moved away from the current one, its download failed or it was deleted.
 class OfflineBubbleRefreshRequested extends MapEvent {
   const OfflineBubbleRefreshRequested({
     this.force = false,

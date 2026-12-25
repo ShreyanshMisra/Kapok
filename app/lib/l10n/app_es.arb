@@ -1,6 +1,5 @@
 {
   "@@locale": "es",
-  "appVersion": "1.0.0",
   "login": "Iniciar Sesión",
   "createAccount": "Crear Cuenta",
   "email": "Correo Electrónico",
@@ -398,7 +397,7 @@
   "loadTasksFailed": "No se pudieron cargar las tareas. Por favor, inténtelo de nuevo.",
   "memberWillBeRemovedFrom": "{name} será eliminado de {team}.",
   "memberRemovedFromTeam": "{name} fue eliminado del equipo",
-  "deleteTeamConfirm": "¿Está seguro de que desea eliminar este equipo de forma permanente? Esta acción no se puede deshacer. Todos los miembros serán retirados del equipo.",
+  "deleteTeamConfirm": "¿Está seguro de que desea eliminar este equipo y todas sus tareas de forma permanente? Esta acción no se puede deshacer. Todos los miembros serán retirados del equipo.",
   "deletingTeam": "Eliminando equipo...",
   "leaveTeamConfirm": "¿Está seguro de que desea salir de {team}? Las tareas que tenga asignadas en este equipo quedarán sin asignar.",
   "youHaveLeftTeam": "Ha salido de {team}",

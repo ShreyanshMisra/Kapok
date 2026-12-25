@@ -4,7 +4,7 @@
 
 - Flutter 3.35.4 (stable), the version CI and store builds use
 - Dart SDK ^3.9.2
-- Xcode 26+ for iOS store builds
+- Xcode 27 for iOS store builds
 - Firebase CLI (for Firebase setup)
 - Mapbox account (for access token)
 - Xcode (for iOS development)
@@ -125,7 +125,7 @@ flutter test --coverage
 
 ### Android App Bundle (Play Store)
 
-Requires `app/android/key.properties` (gitignored, **not created yet**). Start from the template: `cp app/android/key.properties.example app/android/key.properties`
+Requires `app/android/key.properties` (gitignored). Start from the template: `cp app/android/key.properties.example app/android/key.properties`
 
 ```properties
 storeFile=/absolute/path/outside/repo/kapok-upload.jks
@@ -158,6 +158,19 @@ flutter build apk --release
 ```bash
 cd app/ios && pod install && cd ..   # after any plugin change (e.g. pointer_interceptor)
 flutter build ipa --release          # or archive from Xcode
+```
+
+#### iOS scene life cycle
+
+Apps built with the iOS 27 SDK (Xcode 27) must adopt UIScene, or iOS stops them at launch, before Dart and Crashlytics start. Build 1.0.0+6 failed this way. The `UIApplicationSceneManifest` in `Info.plist` adopts it with Flutter's `FlutterSceneDelegate`, and `test/ios/info_plist_test.dart` checks it.
+
+Flutter documents this for 3.38 and later. On 3.35.4 the engine supports it, but plugins don't receive scene events. No current plugin needs them; links that open the app, or push notifications, would. When upgrading to Flutter 3.41 or later, follow the [migration guide](https://docs.flutter.dev/release/breaking-changes/uiscenedelegate) and lift the Firebase caps.
+
+A build that compiles can still fail like this, so open it before uploading:
+
+```bash
+xcodebuild -downloadPlatform iOS                 # once, about 8 GB
+flutter run -d <simulator> -t tool/demo_main.dart
 ```
 
 Bump `version:` in `pubspec.yaml` (e.g. `1.0.0+3`) before each upload. The build number must increase for every App Store Connect / Play upload.

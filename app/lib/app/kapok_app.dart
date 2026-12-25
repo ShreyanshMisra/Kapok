@@ -4,6 +4,7 @@ import 'package:flutter_bloc/flutter_bloc.dart';
 import '../core/enums/user_role.dart';
 import '../core/localization/app_localizations.dart';
 import '../core/services/onboarding_service.dart';
+import '../core/services/sync_service.dart';
 import '../core/settings/language_cubit.dart';
 import '../core/settings/theme_cubit.dart';
 import '../core/theme/app_theme.dart';
@@ -35,15 +36,20 @@ class _KapokAppState extends State<KapokApp> {
   final _onboarding = sl<OnboardingService>();
   final _authBloc = sl<AuthBloc>();
   late bool _showIntro = !_onboarding.hasSeenIntro;
+  late final AppLifecycleListener _lifecycle;
 
   @override
   void initState() {
     super.initState();
+    // Timers stop while the app is in the background, and the connection may
+    // have come back meanwhile.
+    _lifecycle = AppLifecycleListener(onResume: sl<SyncService>().retryNow);
     if (!_showIntro) _authBloc.add(const AuthCheckRequested());
   }
 
   @override
   void dispose() {
+    _lifecycle.dispose();
     _authBloc.close();
     super.dispose();
   }

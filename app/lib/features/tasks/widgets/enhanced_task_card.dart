@@ -3,6 +3,7 @@ import 'package:flutter/services.dart';
 import 'package:intl/intl.dart';
 import '../../../core/constants/app_colors.dart';
 import '../../../core/localization/app_localizations.dart';
+import '../../../core/utils/text_utils.dart';
 import '../../../data/models/task_model.dart';
 import '../../../core/widgets/priority_stars.dart';
 import 'name_with_id.dart';
@@ -47,9 +48,7 @@ class EnhancedTaskCard extends StatelessWidget {
     final theme = Theme.of(context);
     final loc = AppLocalizations.of(context);
     final statusColor = task.status.color;
-    final descriptionPreview = (task.description ?? '').length > 50
-        ? '${(task.description ?? '').substring(0, 50)}...'
-        : (task.description ?? '');
+    final descriptionPreview = (task.description ?? '').truncated(50);
     final locationText =
         task.address ??
         'Lat: ${task.latitude.toStringAsFixed(2)}, Lon: ${task.longitude.toStringAsFixed(2)}';
@@ -271,9 +270,7 @@ class EnhancedTaskCard extends StatelessWidget {
                           context,
                         ).colorScheme.primary.withValues(alpha: 0.2),
                         child: Text(
-                          (assigneeName?.isNotEmpty ?? false)
-                              ? assigneeName![0].toUpperCase()
-                              : '?',
+                          (assigneeName ?? '').initial,
                           style: TextStyle(
                             color: Theme.of(context).colorScheme.primary,
                             fontSize: 12,

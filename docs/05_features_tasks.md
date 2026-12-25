@@ -108,6 +108,9 @@ Detailed task view with editing capabilities.
 **Permissions:**
 - Edit: **assigned user, team leader, or admin only** (Phase 6.1). Team members who created a task but are not assigned to it cannot edit it.
 - Delete: Task creator, admin, or team leader
+- Status: members go one step forward at a time; the leader and admins can skip steps and go back
+
+"Team leader" means the leader of the task's team. A Team Leader account that is only a member of the team counts as a member. `TaskAccess` (`lib/data/models/task_access.dart`) decides this for the screens and `TaskRepository`, and matches `firestore.rules`.
 
 ## Saving changes
 
@@ -152,7 +155,7 @@ Tasks are stored at `tasks/{taskId}`:
 | Edit Task | Assigned user, team leader, or admin |
 | Delete Task | Creator OR admin/team leader |
 | Assign Task | Admin or team leader (team members can only assign to themselves when creating) |
-| Complete Task | Anyone who can edit it: assigned user, team leader, or admin |
+| Complete Task | Anyone who can edit it: assigned user (once it is In Progress), team leader, or admin |
 
 ## Map Integration
 

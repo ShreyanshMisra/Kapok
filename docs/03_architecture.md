@@ -72,7 +72,7 @@ sequenceDiagram
     else offline, unreachable, or older changes waiting
         S->>H: store with the user's ID
         S-->>R: queued
-        Note over S,H: on reconnect, launch or retry timer
+        Note over S,H: on reconnect, launch, return to the app or retry timer
         S->>F: replay, oldest first
         alt accepted
             S->>H: remove

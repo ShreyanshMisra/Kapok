@@ -2,6 +2,8 @@ import 'package:flutter/material.dart';
 import 'package:flutter_bloc/flutter_bloc.dart';
 import '../../../core/enums/user_role.dart';
 import '../../../core/localization/app_localizations.dart';
+import '../../../core/utils/text_utils.dart';
+import '../../../data/models/user_model.dart';
 import '../../../app/router.dart';
 import '../../../features/auth/bloc/auth_bloc.dart';
 import '../../../features/auth/bloc/auth_state.dart';
@@ -80,7 +82,7 @@ class ProfilePage extends StatelessWidget {
   }
 
   /// Build profile header
-  Widget _buildProfileHeader(BuildContext context, user) {
+  Widget _buildProfileHeader(BuildContext context, UserModel user) {
     final theme = Theme.of(context);
     return Card(
       elevation: 2,
@@ -93,7 +95,7 @@ class ProfilePage extends StatelessWidget {
               radius: 50,
               backgroundColor: theme.colorScheme.primary.withValues(alpha: 0.1),
               child: Text(
-                user.name.isNotEmpty ? user.name[0].toUpperCase() : '?',
+                user.name.initial,
                 style: TextStyle(
                   fontSize: 32,
                   color: theme.colorScheme.primary,
@@ -181,7 +183,7 @@ class ProfilePage extends StatelessWidget {
   }
 
   /// Build account information
-  Widget _buildAccountInfo(BuildContext context, user) {
+  Widget _buildAccountInfo(BuildContext context, UserModel user) {
     return Card(
       elevation: 2,
       shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(12)),

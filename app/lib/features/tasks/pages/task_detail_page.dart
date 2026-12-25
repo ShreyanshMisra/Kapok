@@ -8,12 +8,12 @@ import 'package:share_plus/share_plus.dart';
 import '../../../core/enums/task_category.dart';
 import '../../../core/enums/task_priority.dart';
 import '../../../core/enums/task_status.dart';
-import '../../../core/enums/user_role.dart';
 import '../../../core/localization/app_localizations.dart';
 import '../../../core/utils/snackbars.dart';
 import '../../../core/widgets/field_decoration.dart';
 import '../../../core/widgets/help_overlay.dart';
 import '../../../core/widgets/kapok_logo.dart';
+import '../../../data/models/task_access.dart';
 import '../../../data/models/task_model.dart';
 import '../../../data/models/user_model.dart';
 import '../../auth/bloc/auth_bloc.dart';
@@ -97,18 +97,25 @@ class _TaskDetailPageState extends State<TaskDetailPage> {
     _ => null,
   };
 
-  bool get _isLeaderOrAdmin => switch (_user?.userRole) {
-    UserRole.admin || UserRole.teamLeader => true,
-    _ => false,
-  };
+  /// Null when nobody is signed in.
+  TaskAccess? get _access {
+    final user = _user;
+    if (user == null) return null;
+    return TaskAccess(
+      task: _task,
+      userId: user.id,
+      userRole: user.userRole,
+      team: context
+          .read<TeamBloc>()
+          .state
+          .teams
+          .where((team) => team.id == _task.teamId)
+          .firstOrNull,
+    );
+  }
 
-  bool get _canEdit =>
-      _isLeaderOrAdmin || (_user != null && _task.assignedTo == _user!.id);
-
-  bool get _canDelete =>
-      _isLeaderOrAdmin || (_user != null && _task.createdBy == _user!.id);
-
-  bool get _hasLocation => _task.latitude != 0 && _task.longitude != 0;
+  /// Tasks without a location are stored at 0, 0.
+  bool get _hasLocation => _task.latitude != 0 || _task.longitude != 0;
 
   UserModel? _findUser(String userId) {
     final members = context.read<TeamBloc>().state.members;
@@ -282,13 +289,13 @@ class _TaskDetailPageState extends State<TaskDetailPage> {
         tooltip: l.shareTask,
         onPressed: _share,
       ),
-      if (_canEdit)
+      if (_access?.canEdit ?? false)
         IconButton(
           icon: const Icon(Icons.edit),
           tooltip: l.editTask,
           onPressed: _startEditing,
         ),
-      if (_canDelete)
+      if (_access?.canDelete ?? false)
         IconButton(
           icon: const Icon(Icons.delete),
           tooltip: l.deleteTask,
@@ -474,6 +481,13 @@ class _TaskDetailPageState extends State<TaskDetailPage> {
         TaskStatusDropdown(
           value: _status,
           fillColor: fill,
+          options: [
+            for (final status in TaskStatus.values)
+              if (status == _task.status ||
+                  !_isEditing ||
+                  (_access?.allowsStep(status) ?? false))
+                status,
+          ],
           onChanged: _isEditing
               ? (value) => setState(() => _status = value)
               : null,
@@ -513,7 +527,7 @@ class _TaskDetailPageState extends State<TaskDetailPage> {
             final members = state.membersOf(_task.teamId);
             return TaskEditAssigneeDropdown(
               // Team members can only assign tasks to themselves.
-              members: _isLeaderOrAdmin
+              members: _access?.isManager ?? false
                   ? members
                   : members.where((m) => m.id == _user?.id).toList(),
               value: _assignedTo,

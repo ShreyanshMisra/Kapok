@@ -63,6 +63,34 @@ void main() {
   );
 
   blocTest<MapBloc, MapState>(
+    'downloads the area again after Clear Cache deleted it',
+    setUp: () {
+      var saved = true;
+      when(
+        () => repository.savedRegion,
+      ).thenAnswer((_) => saved ? completed : null);
+      when(
+        () => repository.download(any(), onProgress: any(named: 'onProgress')),
+      ).thenAnswer((_) async => completed);
+      when(geolocation.getCurrentPosition).thenAnswer((_) async {
+        // Checked while the region was still there; it's deleted afterwards.
+        saved = false;
+        throw const LocationUnavailableException(LocationFailure.denied);
+      });
+    },
+    build: build,
+    act: (bloc) async {
+      bloc.add(const MapStarted());
+      await Future<void>.delayed(const Duration(milliseconds: 20));
+      bloc.add(const OfflineBubbleRefreshRequested());
+    },
+    wait: const Duration(milliseconds: 50),
+    verify: (_) => verify(
+      () => repository.download(any(), onProgress: any(named: 'onProgress')),
+    ).called(1),
+  );
+
+  blocTest<MapBloc, MapState>(
     'shows the saved region without waiting for a location',
     setUp: () {
       when(() => repository.savedRegion).thenReturn(completed);

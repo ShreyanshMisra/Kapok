@@ -273,6 +273,9 @@ case("leader unassigns member", A, "leaderA", "update", "tasks/taskA",
 case("other leader deletes task", D, "leaderB", "delete", "tasks/taskA")
 case("leader deletes team task", A, "leaderA", "delete", "tasks/taskA")
 case("creator deletes own task", A, "memberA", "delete", "tasks/taskA")
+# Delete Team removes the tasks in the same commit as the team.
+case("leader deletes task together with its team", A, "leaderA", "delete", "tasks/taskA",
+     writes={"teams/teamA": None})
 case("non-creator member deletes task", D, "member2A", "delete", "tasks/taskA")
 
 case("ex-member anonymizes own task", A, "stranger", "update", "tasks/taskOld",

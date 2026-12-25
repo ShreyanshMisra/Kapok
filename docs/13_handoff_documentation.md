@@ -33,7 +33,7 @@ Create separate accounts for the reviewers. They test account deletion, which is
 ### Prerequisites
 
 1. Apple Developer Program membership (organization, $99/year) — team `9M48UX3QW7`
-2. Mac with **Xcode 26+** (App Store Connect requires the iOS 26 SDK)
+2. Mac with **Xcode 27** (App Store Connect requires the iOS 27 SDK from April 2027)
 3. App Store Connect app record (Apple ID 6807118290)
 
 ### Build Configuration

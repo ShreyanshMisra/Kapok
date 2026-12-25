@@ -6,6 +6,7 @@ import '../../auth/bloc/auth_bloc.dart';
 import '../../auth/bloc/auth_event.dart';
 import '../../auth/bloc/auth_state.dart';
 import '../bloc/team_bloc.dart';
+import '../widgets/skip_team_button.dart';
 import '../bloc/team_event.dart';
 import '../bloc/team_state.dart';
 import '../../../core/localization/app_localizations.dart';
@@ -62,7 +63,7 @@ class _JoinTeamPageState extends State<JoinTeamPage> {
         title: Text(AppLocalizations.of(context).joinTeam),
         centerTitle: true,
         elevation: 0,
-        actions: const [KapokLogo()],
+        actions: const [SkipTeamButton(), KapokLogo()],
       ),
       body: BlocListener<TeamBloc, TeamState>(
         listener: (context, state) {
@@ -158,10 +159,11 @@ class _JoinTeamPageState extends State<JoinTeamPage> {
                     ),
                   ),
                   validator: (value) {
-                    if (value == null || value.isEmpty) {
+                    final code = value?.trim() ?? '';
+                    if (code.isEmpty) {
                       return AppLocalizations.of(context).pleaseEnterATeamCode;
                     }
-                    if (value.length != 6) {
+                    if (code.length != 6) {
                       return AppLocalizations.of(
                         context,
                       ).teamCodeMustBe6Characters;
